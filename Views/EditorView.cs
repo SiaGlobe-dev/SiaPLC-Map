@@ -26,6 +26,11 @@ namespace SiaPLC.Map.Views;
 /// <summary>Рабочее место: палитра, инструменты, холст, инспектор свойств и строка состояния.</summary>
 public sealed class EditorView : Grid, IDisposable
 {
+    /// <summary>
+    /// Запас рабочего поля вокруг листа. Он больше окна: ScrollViewer больше не упирает
+    /// offset в край документа, поэтому колесо сохраняет точку под курсором в любом месте.
+    /// </summary>
+    private const double CanvasPadding = 4096;
     private readonly SiaUiRuntime _runtime;
     private readonly MapViewModel _vm;
     private readonly SiaThemeSpec _theme;
@@ -119,10 +124,15 @@ public sealed class EditorView : Grid, IDisposable
 
         _canvas = new DiagramCanvas(_vm, _theme, _themeName) { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         _canvas.PanRequested += PanCanvas;
+        var canvasStage = new Border
+        {
+            Padding = new Thickness(CanvasPadding), Child = _canvas,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+        };
         _scroll = new ScrollViewer
         {
             // Рабочее поле — отдельная подложка темы; лист сохраняет свой цвет и читается как страница.
-            Content = _canvas, Background = B(_theme.LineStrong), HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = canvasStage, Background = B(_theme.LineStrong), HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0),
         };
         _scroll.AddHandler(InputElement.PointerWheelChangedEvent, OnCanvasWheel, RoutingStrategies.Tunnel, true);
@@ -349,16 +359,32 @@ public sealed class EditorView : Grid, IDisposable
         double newZoom = ViewportMath.ZoomByWheel(oldZoom, e.Delta.Y);
         e.Handled = true;
         if (Math.Abs(newZoom - oldZoom) < 0.0001) return;
+
+        // Текущий масштаб отрисовки берём по фактическому размеру холста: при быстрых
+        // щелчках колеса предыдущая раскладка может ещё не завершиться.
+        double renderedZoom = _canvas.Bounds.Width > 1 && _vm.Document.Width > 0 ? _canvas.Bounds.Width / _vm.Document.Width : oldZoom;
+        if (Math.Abs(renderedZoom - oldZoom) < 0.0001) renderedZoom = oldZoom;
         var viewport = e.GetPosition(_scroll);
         var canvasPoint = e.GetPosition(_canvas);
-        double documentX = canvasPoint.X / oldZoom, documentY = canvasPoint.Y / oldZoom;
+        double documentX = canvasPoint.X / Math.Max(0.0001, renderedZoom);
+        double documentY = canvasPoint.Y / Math.Max(0.0001, renderedZoom);
+        double targetX = ViewportMath.ZoomAnchorOffset(documentX, newZoom, viewport.X, CanvasPadding);
+        double targetY = ViewportMath.ZoomAnchorOffset(documentY, newZoom, viewport.Y, CanvasPadding);
         _vm.SetZoom(newZoom);
         Dispatcher.UIThread.Post(() =>
         {
             if (_scroll is null || _canvas is null) return;
+            double contentWidth = _vm.Document.Width * newZoom + CanvasPadding * 2;
+            double contentHeight = _vm.Document.Height * newZoom + CanvasPadding * 2;
             _scroll.Offset = new Vector(
-                ViewportMath.ClampOffset(ViewportMath.ZoomAnchorOffset(documentX, newZoom, viewport.X), _vm.Document.Width * newZoom, _scroll.Viewport.Width),
-                ViewportMath.ClampOffset(ViewportMath.ZoomAnchorOffset(documentY, newZoom, viewport.Y), _vm.Document.Height * newZoom, _scroll.Viewport.Height));
+                ViewportMath.ClampOffset(targetX, contentWidth, _scroll.Viewport.Width),
+                ViewportMath.ClampOffset(targetY, contentHeight, _scroll.Viewport.Height));
+            // Диагностика якоря: при точном расчёте residual равен нулю с точностью до пикселя.
+            double anchoredX = documentX * newZoom - (_scroll.Offset.X - CanvasPadding);
+            double anchoredY = documentY * newZoom - (_scroll.Offset.Y - CanvasPadding);
+            Logging.Write("wheel zoom: " + oldZoom.ToString("0.###") + " -> " + newZoom.ToString("0.###")
+                + " pointer=" + viewport.X.ToString("0.#") + "," + viewport.Y.ToString("0.#")
+                + " anchorError=" + (anchoredX - viewport.X).ToString("0.##") + "," + (anchoredY - viewport.Y).ToString("0.##"));
         }, DispatcherPriority.Background);
     }
 
@@ -410,7 +436,9 @@ public sealed class EditorView : Grid, IDisposable
         double ah = _scroll.Viewport.Height > 10 ? _scroll.Viewport.Height : _scroll.Bounds.Height;
         if (aw <= 10 || ah <= 10) return;
         _vm.SetZoom(ViewportMath.FitZoom(_vm.Document.Width, _vm.Document.Height, aw, ah));
-        _scroll.Offset = new Vector(Math.Max(0, (_vm.Document.Width * _vm.Zoom - aw) / 2), Math.Max(0, (_vm.Document.Height * _vm.Zoom - ah) / 2));
+        _scroll.Offset = new Vector(
+            ViewportMath.CenterOffset(_vm.Document.Width * _vm.Zoom, aw, CanvasPadding),
+            ViewportMath.CenterOffset(_vm.Document.Height * _vm.Zoom, ah, CanvasPadding));
     }
 
     /// <summary>Пресет формата меняет лист, вписывает его целиком и оставляет содержимое на месте.</summary>

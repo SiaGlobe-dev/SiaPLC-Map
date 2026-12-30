@@ -16,9 +16,16 @@ public static class ViewportMath
         return Math.Clamp(currentZoom * Math.Pow(WheelStep, wheelDelta), MinZoom, MaxZoom);
     }
 
-    /// <summary>Точка документа остаётся под тем же пикселем окна после смены масштаба.</summary>
-    public static double ZoomAnchorOffset(double documentCoordinate, double newZoom, double viewportCoordinate)
-        => documentCoordinate * newZoom - viewportCoordinate;
+    /// <summary>
+    /// Точка документа остаётся под тем же пикселем окна после смены масштаба.
+    /// Padding — невидимое рабочее поле вокруг листа, внутри которого живёт начало координат.
+    /// </summary>
+    public static double ZoomAnchorOffset(double documentCoordinate, double newZoom, double viewportCoordinate, double padding = 0)
+        => padding + documentCoordinate * newZoom - viewportCoordinate;
+
+    /// <summary>Центрирует лист в окне с учётом рабочего поля вокруг него.</summary>
+    public static double CenterOffset(double contentSize, double viewportSize, double padding = 0)
+        => padding + (contentSize - viewportSize) / 2;
 
     /// <summary>Масштаб, при котором весь лист помещается в окно с небольшими полями.</summary>
     public static double FitZoom(double documentWidth, double documentHeight, double viewportWidth, double viewportHeight, double margin = 32)

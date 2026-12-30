@@ -94,6 +94,31 @@ public static class SelfTest
         double anchor = ViewportMath.ZoomAnchorOffset(200, 1.15, 50);
         if (Math.Abs(anchor - 180) > 1e-9) throw new Exception("zoom anchor");
         Ok("wheel_zoom_around_pointer");
+
+        // Как в FBD: лист живёт в большом рабочем поле, поэтому колесо сохраняет точку под
+        // курсором в любом месте окна, включая края, и при серии щелчков вверх/вниз.
+        const double pad = 4096, vw = 1200, vh = 800, dw = 2000, dh = 3000;
+        var pointerCases = new[] { (x: 0.0, y: 0.0), (x: vw, y: 0.0), (x: 0.0, y: vh), (x: vw, y: vh), (x: 137.0, y: 611.0), (x: vw - 1, y: vh - 1) };
+        foreach (var pointer in pointerCases)
+        {
+            double z = ViewportMath.FitZoom(dw, dh, vw, vh);
+            double ox = ViewportMath.CenterOffset(dw * z, vw, pad), oy = ViewportMath.CenterOffset(dh * z, vh, pad);
+            foreach (int tick in new[] { 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 })
+            {
+                double next = ViewportMath.ZoomByWheel(z, tick);
+                if (Math.Abs(next - z) < 1e-12) continue;
+                double dx = (pointer.x + ox - pad) / z, dy = (pointer.y + oy - pad) / z;
+                double rawX = ViewportMath.ZoomAnchorOffset(dx, next, pointer.x, pad), rawY = ViewportMath.ZoomAnchorOffset(dy, next, pointer.y, pad);
+                ox = ViewportMath.ClampOffset(rawX, dw * next + pad * 2, vw);
+                oy = ViewportMath.ClampOffset(rawY, dh * next + pad * 2, vh);
+                if (Math.Abs(ox - rawX) > 1e-7 || Math.Abs(oy - rawY) > 1e-7
+                    || Math.Abs(dx * next - (ox - pad) - pointer.x) > 1e-7
+                    || Math.Abs(dy * next - (oy - pad) - pointer.y) > 1e-7)
+                    throw new Exception("anchored wheel zoom in scroll padding");
+                z = next;
+            }
+        }
+        Ok("wheel_zoom_anchor_in_workspace");
         if (ViewportMath.ClampOffset(-30, 1500, 800) != 0 || Math.Abs(ViewportMath.ClampOffset(999, 1500, 800) - 700) > 1e-9 || Math.Abs(ViewportMath.PanOffset(300, 40, 1500, 800) - 260) > 1e-9)
             throw new Exception("middle-button pan");
         Ok("middle_button_pan");
