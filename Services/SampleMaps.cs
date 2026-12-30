@@ -408,7 +408,7 @@ public static class SampleMaps
         doc.Nodes.Add(new MapNode
         {
             Id = "demo-fbd2", Kind = "fbd", X = 720, Y = 1225, W = 440, H = 260, Accent = "blue",
-            Title = "СУХО", TitleSize = 40, FbdLeftPins = 3, FbdRightPins = 1, FbdPinRadius = 16, FbdPinSpacing = 64, LabelSize = 15,
+            Title = "СУХО", TitleSize = 40, FbdLeftPins = 3, FbdRightPins = 1, FbdPinRadius = 16, FbdPinSpacing = 64, LabelSize = 15, FbdTitleOffsetY = 50,
             FbdLeftLabels = "Влажность\nПорог 40%\nПочва", FbdRightLabels = "Сухо",
         });
         doc.Nodes.Add(new MapNode

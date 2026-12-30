@@ -80,6 +80,31 @@ public static class FbdSettings
         return ClampPinSpacing(n, value);
     }
 
+    /// <summary>
+    /// Предел сдвига названия: даже крупный заголовок остаётся внутри карточки.
+    /// Оценка высоты строки намеренно с запасом, чтобы не зависеть от отрисовки в сервисе.
+    /// </summary>
+    public static double MaxTitleOffset(MapNode n)
+        => Math.Max(0, n.H / 2 - 8 - FontSizing.EffectiveTitle(n) * 1.55 / 2);
+
+    public static double TitleOffsetY(MapNode n)
+    {
+        double value = n.FbdTitleOffsetY is double custom && double.IsFinite(custom) ? custom : 0;
+        return Math.Clamp(value, -MaxTitleOffset(n), MaxTitleOffset(n));
+    }
+
+    public static double ClampTitleOffset(MapNode n, double value)
+        => Math.Clamp(double.IsFinite(value) ? value : 0, -MaxTitleOffset(n), MaxTitleOffset(n));
+
+    /// <summary>Верхняя координата текста названия с учётом сдвига и защиты от выхода за карточку.</summary>
+    public static double TitleY(MapNode n, double textHeight)
+    {
+        double centered = n.Y + (n.H - textHeight) / 2 - 1;
+        double desired = centered + TitleOffsetY(n);
+        double min = n.Y + 8, max = n.Y + n.H - textHeight - 8;
+        return Math.Clamp(desired, min, Math.Max(min, max));
+    }
+
     /// <summary>Координата Y вывода: выводы равномерно распределены сверху вниз внутри карточки.</summary>
     public static double PinY(MapNode n, int index, int count)
     {

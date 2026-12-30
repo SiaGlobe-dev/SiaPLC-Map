@@ -814,7 +814,15 @@ public sealed class EditorView : Grid, IDisposable
         AddChoice(panel, "field.accent", n.Accent, "accent.", MapKinds.Accents, v => n.Accent = v);
         if (n.Kind != "note")
             AddFontSizeStepper(panel, "field.title_size", FontSizing.EffectiveTitle(n), FontSizing.MinSize, FontSizing.TitleMax,
-                v => n.TitleSize = Math.Clamp(v, FontSizing.MinSize, FontSizing.TitleMax));
+                v =>
+                {
+                    n.TitleSize = Math.Clamp(v, FontSizing.MinSize, FontSizing.TitleMax);
+                    if (isFbd && n.FbdTitleOffsetY is not null)
+                    {
+                        n.FbdTitleOffsetY = FbdSettings.ClampTitleOffset(n, n.FbdTitleOffsetY.Value);
+                        Dispatcher.UIThread.Post(RebuildInspector, DispatcherPriority.Background);
+                    }
+                });
         if (n.Kind is "card" or "stage" or "role" or "note")
             AddFontSizeStepper(panel, "field.body_size", FontSizing.EffectiveBody(n), FontSizing.MinSize, FontSizing.BodyMax,
                 v => n.BodySize = Math.Clamp(v, FontSizing.MinSize, FontSizing.BodyMax));
@@ -840,6 +848,10 @@ public sealed class EditorView : Grid, IDisposable
         AddNumberStepper(panel, "field.fbd_pin_spacing", FbdSettings.PinSpacing(n), FbdSettings.MinPinSpacing(n), FbdSettings.MaxPinSpacing(n), 1, " мм", v => { n.FbdPinSpacing = FbdSettings.ClampPinSpacing(n, Math.Round(v)); GeometryChanged(); });
         AddFontSizeStepper(panel, "field.fbd_label_size", FontSizing.EffectiveLabel(n), FontSizing.MinSize, FontSizing.LabelMax,
             v => n.LabelSize = Math.Clamp(v, FontSizing.MinSize, FontSizing.LabelMax));
+        double titleLimit = FbdSettings.MaxTitleOffset(n);
+        AddNumberStepper(panel, "field.fbd_title_offset_y", FbdSettings.TitleOffsetY(n), -titleLimit, titleLimit, 1, " мм",
+            v => n.FbdTitleOffsetY = Math.Round(v));
+        panel.Children.Add(Hint(S("field.fbd_title_offset_hint")));
         AddStringField(panel, "field.fbd_left_labels", n.FbdLeftLabels ?? "", v => n.FbdLeftLabels = v, true);
         AddStringField(panel, "field.fbd_right_labels", n.FbdRightLabels ?? "", v => n.FbdRightLabels = v, true);
         AddNumberStepper(panel, "field.block_width", n.W, FbdSettings.MinWidth, FbdSettings.MaxWidth, 10, " мм", v => _vm.ResizeNode(n, n.X, n.Y, v, n.H));

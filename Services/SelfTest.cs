@@ -244,6 +244,13 @@ public static class SelfTest
                 + " min=" + FbdSettings.MinPinSpacing(fbdNode) + " max=" + FbdSettings.MaxPinSpacing(fbdNode)
                 + " y=" + FbdSettings.PinY(fbdNode, 0, 3) + "," + FbdSettings.PinY(fbdNode, 1, 3) + "," + FbdSettings.PinY(fbdNode, 2, 3)
                 + " auto2=" + FbdSettings.PinSpacing(fbdSecond) + "/" + FbdSettings.AutoPinSpacing(fbdSecond));
+        if (FbdSettings.TitleOffsetY(fbdNode) != 0 || FbdSettings.MaxTitleOffset(fbdNode) <= 0) throw new Exception("FBD default title offset");
+        fbdNode.FbdTitleOffsetY = 45;
+        double centeredTitle = fbdNode.Y + (fbdNode.H - 30) / 2 - 1;
+        if (Math.Abs(FbdSettings.TitleOffsetY(fbdNode) - 45) > 0.001 || Math.Abs(FbdSettings.TitleY(fbdNode, 30) - (centeredTitle + 45)) > 0.001
+            || FbdSettings.TitleY(fbdNode, 30) < fbdNode.Y + 8 || FbdSettings.TitleY(fbdNode, 30) + 30 > fbdNode.Y + fbdNode.H - 8 + 0.001
+            || FbdSettings.ClampTitleOffset(fbdNode, 9999) != FbdSettings.MaxTitleOffset(fbdNode))
+            throw new Exception("FBD title vertical offset and bounds");
         var rightPin = DiagramRenderer.PinPort(fbdNode, "right", 0);
         var leftPin = DiagramRenderer.PinPort(fbdSecond, "left", 1);
         var leftPinApproach = DiagramRenderer.PinApproach(fbdSecond, "left", 1);
@@ -335,6 +342,7 @@ public static class SelfTest
             || demoFbds.Select(n => n.Title).OrderBy(t => t).SequenceEqual(new[] { "ЖАРА", "ПОЛИВ", "СУХО" }.OrderBy(t => t)) == false
             || !demoFbds.Select(n => FbdSettings.PinRadius(n)).SequenceEqual(new[] { 10.0, 16.0, 14.0 })
             || !demoFbds.Select(n => FbdSettings.PinSpacing(n)).SequenceEqual(new[] { 96.0, 64.0, 104.0 })
+            || !demoFbds.Select(n => FbdSettings.TitleOffsetY(n)).SequenceEqual(new[] { 0.0, 50.0, 0.0 })
             || demoFbds.Any(n => string.IsNullOrWhiteSpace(n.FbdLeftLabels) || string.IsNullOrWhiteSpace(n.FbdRightLabels)))
             throw new Exception("demo configurable FBD variety");
         foreach (var fb in demoFbds)
@@ -392,6 +400,7 @@ public static class SelfTest
         var demoFbdAgain = demoRoundtrip.Nodes.First(n => n.Id == "demo-fbd2");
         if (demoRoundtrip.Width != 3000 || demoRoundtrip.Height != 2000 || demoFbdAgain.FbdLeftPins != 3 || demoFbdAgain.FbdRightPins != 1 || demoFbdAgain.FbdPinRadius != 16 || FbdSettings.PinRadius(demoFbdAgain) != 16
             || demoFbdAgain.FbdPinSpacing != 64 || FbdSettings.PinSpacing(demoFbdAgain) != 64 || demoFbdAgain.LabelSize != 15
+            || demoFbdAgain.FbdTitleOffsetY != 50 || FbdSettings.TitleOffsetY(demoFbdAgain) != 50
             || demoRoundtrip.Links.First(l => l.Id == "demo-link-pump").LabelSize != 16
             || demoFbdAgain.FbdLeftLabels != "Влажность\nПорог 40%\nПочва" || demoFbdAgain.Title != "СУХО" || demoFbdAgain.W != 440 || demoFbdAgain.H != 260
             || demoRoundtrip.Links.Count(l => l.FromPin is not null) != 3 || demoRoundtrip.Links.Count(l => l.ToPin is not null) != 5

@@ -68,6 +68,7 @@ public static class MapStorage
                 double spacing = n.FbdPinSpacing.Value;
                 n.FbdPinSpacing = double.IsFinite(spacing) && spacing > 0 ? FbdSettings.ClampPinSpacing(n, spacing) : null;
             }
+            if (FbdSettings.IsFbdKind(n.Kind) && n.FbdTitleOffsetY is not null) n.FbdTitleOffsetY = FbdSettings.ClampTitleOffset(n, n.FbdTitleOffsetY.Value);
         }
         return doc;
     }

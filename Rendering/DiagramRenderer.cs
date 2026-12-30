@@ -681,7 +681,7 @@ public static class DiagramRenderer
         {
             double ts = n.TitleSize > 0 ? n.TitleSize : 24;
             var ft = Text(n.Title, Face(t, true), ts, new SolidColorBrush(c));
-            ctx.DrawText(ft, new Point(n.X + (n.W - ft.Width) / 2, n.Y + (n.H - ft.Height) / 2 - 1));
+            ctx.DrawText(ft, new Point(n.X + (n.W - ft.Width) / 2, FbdSettings.TitleY(n, ft.Height)));
         }
     }
 
