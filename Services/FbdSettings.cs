@@ -20,6 +20,7 @@ public static class FbdSettings
     public const double PinStroke = 2.4;
     /// <summary>Свободный промежуток между остриём наконечника и внешним краем кружка, мм схемы.</summary>
     public const double PinArrowGap = 4.5;
+    public const double DefaultPinSpacing = 64;
     public static bool IsFbdKind(string kind) => kind is "fbd" or "fbd-and" or "fbd-or" or "fbd-not";
 
     public static int LeftPins(MapNode n)
@@ -43,11 +44,53 @@ public static class FbdSettings
     /// <summary>Расстояние от центра вывода до острия входящего наконечника.</summary>
     public static double PinTargetOffset(MapNode n) => PinOuterRadius(n) + PinArrowGap;
 
+    private static double PinInset(MapNode n) => Math.Min(n.H / 2, Math.Max(Math.Min(22, Math.Max(9, n.H * 0.15)), PinRadius(n) + 2));
+
+    /// <summary>Наибольший шаг, при котором крайние кружки ещё остаются внутри карточки.</summary>
+    public static double MaxPinSpacing(MapNode n)
+    {
+        int count = Math.Max(LeftPins(n), RightPins(n));
+        double span = Math.Max(0, n.H - 2 * PinInset(n));
+        return count <= 1 ? span : span / (count - 1);
+    }
+
+    /// <summary>Наименьший шаг без наезда кружков друг на друга; в тесной карточке упирается в её предел.</summary>
+    public static double MinPinSpacing(MapNode n)
+    {
+        double desired = 2 * PinRadius(n) + PinStroke + 4;
+        return Math.Min(desired, MaxPinSpacing(n));
+    }
+
+    public static double ClampPinSpacing(MapNode n, double value)
+        => Math.Clamp(value, MinPinSpacing(n), Math.Max(MinPinSpacing(n), MaxPinSpacing(n)));
+
+    /// <summary>Автоматический шаг по высоте — прежнее поведение для документов без явной настройки.</summary>
+    public static double AutoPinSpacing(MapNode n)
+    {
+        int count = Math.Max(LeftPins(n), RightPins(n));
+        double span = Math.Max(0, n.H - 2 * PinInset(n));
+        double auto = count <= 1 ? DefaultPinSpacing : span / (count - 1);
+        return ClampPinSpacing(n, auto);
+    }
+
+    /// <summary>Действующий шаг между центрами: явный из свойств либо автоматический.</summary>
+    public static double PinSpacing(MapNode n)
+    {
+        double value = n.FbdPinSpacing is double custom && double.IsFinite(custom) && custom > 0 ? custom : AutoPinSpacing(n);
+        return ClampPinSpacing(n, value);
+    }
+
     /// <summary>Координата Y вывода: выводы равномерно распределены сверху вниз внутри карточки.</summary>
     public static double PinY(MapNode n, int index, int count)
     {
-        double normal = Math.Min(22, Math.Max(9, n.H * 0.15));
-        double padY = Math.Min(n.H / 2, Math.Max(normal, PinRadius(n) + 2));
+        if (count > 1 && n.FbdPinSpacing is double custom && double.IsFinite(custom) && custom > 0)
+        {
+            // Явный шаг: группа выводов этой стороны центрируется по высоте карточки.
+            double spacing = PinSpacing(n);
+            double start = n.Y + n.H / 2 - spacing * (count - 1) / 2;
+            return start + spacing * index;
+        }
+        double padY = PinInset(n);
         return count <= 1 ? n.Y + n.H / 2 : n.Y + padY + (n.H - padY * 2) * index / (count - 1);
     }
 

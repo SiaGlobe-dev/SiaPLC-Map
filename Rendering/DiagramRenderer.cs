@@ -689,18 +689,41 @@ public static class DiagramRenderer
         double width = selected ? LinkThicknessSettings.SelectedWidth(baseWidth) : baseWidth;
         var dash = link.Style switch { "dashed" => new DashStyle(new double[] { 6, 4 }, 0), "dotted" => new DashStyle(new double[] { 1.2, 3 }, 0), _ => null };
         var glowBrush = new SolidColorBrush(Color.FromArgb(105, c.R, c.G, c.B));
+        // Наконечник: стержень заканчивается у основания треугольника, а не проходит сквозь него.
+        // Поэтому толстая линия не даёт квадратный выступ на острие и остаётся аккуратной.
+        var e = pts[^1]; var prev = pts[^2];
+        double dx = e.X - prev.X, dy = e.Y - prev.Y;
+        double tailLength = Math.Sqrt(dx * dx + dy * dy);
+        double ux = tailLength > 0.01 ? dx / tailLength : 1, uy = tailLength > 0.01 ? dy / tailLength : 0;
+        double headLength = tailLength > 0.01 ? Math.Min(LinkThicknessSettings.ArrowLength(width), tailLength * 0.98) : 0;
+        double headHalf = LinkThicknessSettings.ArrowHalfWidth(width);
+        var baseCenter = new Point(e.X - ux * headLength, e.Y - uy * headLength);
+        var shaft = new List<Point>(pts);
+        if (headLength > 0) shaft[^1] = baseCenter;
+
+        StreamGeometry Polyline(IReadOnlyList<Point> points)
+        {
+            var geometry = new StreamGeometry();
+            using var gc = geometry.Open();
+            gc.BeginFigure(points[0], false);
+            for (int i = 1; i < points.Count; i++) gc.LineTo(points[i]);
+            gc.EndFigure(false);
+            return geometry;
+        }
+        // Один непрерывный контур вместо отдельных DrawLine: на изгибах нет ступенек и щелей.
+        var shaftGeometry = Polyline(shaft);
         if (selected)
         {
             // Светлая подложка + цветное свечение вокруг всей трассы: выбранная стрелка
             // читается даже среди нескольких линий того же цвета и при пунктирном стиле.
             var halo = new Pen(glowBrush, width + 10, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Flat);
             var casing = new Pen(Solid(t.Panel), width + 4, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Flat);
-            for (int i = 0; i + 1 < pts.Count; i++) ctx.DrawLine(halo, pts[i], pts[i + 1]);
-            for (int i = 0; i + 1 < pts.Count; i++) ctx.DrawLine(casing, pts[i], pts[i + 1]);
+            ctx.DrawGeometry(null, halo, shaftGeometry);
+            ctx.DrawGeometry(null, casing, shaftGeometry);
         }
-        // Плоский торец не выступает за остриё наконечника и сохраняет зазор до кружка FBD.
+        // Плоский торец на основании скрыт наконечником; зазор до кружка FBD сохраняется.
         var pen = new Pen(brush, width, dashStyle: dash, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Flat);
-        for (int i = 0; i + 1 < pts.Count; i++) ctx.DrawLine(pen, pts[i], pts[i + 1]);
+        ctx.DrawGeometry(null, pen, shaftGeometry);
         if (selected)
         {
             // Узлы трассы: начало и каждый изгиб видны как ручки выбранной стрелки.
@@ -712,28 +735,27 @@ public static class DiagramRenderer
             }
         }
 
-        // Наконечник ориентируется по последнему отрезку и не меняет геометрию середины.
-        var e = pts[^1]; var prev = pts[^2];
-        double dx = e.X - prev.X, dy = e.Y - prev.Y;
-        double len = Math.Sqrt(dx * dx + dy * dy);
-        if (len > 0.01)
+        if (headLength > 0)
         {
-            double ux = dx / len, uy = dy / len, size = LinkThicknessSettings.ArrowSize(baseWidth) + (selected ? 2 : 0);
-            StreamGeometry Triangle(double sz)
+            StreamGeometry Triangle(double length, double halfWidth)
             {
-                var baseCenter = new Point(e.X - ux * sz, e.Y - uy * sz);
-                var p1 = new Point(baseCenter.X - uy * sz * 0.42, baseCenter.Y + ux * sz * 0.42);
-                var p2 = new Point(baseCenter.X + uy * sz * 0.42, baseCenter.Y - ux * sz * 0.42);
+                var basePoint = new Point(e.X - ux * length, e.Y - uy * length);
+                var p1 = new Point(basePoint.X - uy * halfWidth, basePoint.Y + ux * halfWidth);
+                var p2 = new Point(basePoint.X + uy * halfWidth, basePoint.Y - ux * halfWidth);
                 var geometry = new StreamGeometry();
                 using (var gc = geometry.Open())
                 {
-                    gc.BeginFigure(e, true); gc.LineTo(p1); gc.LineTo(p2); gc.EndFigure(true);
+                    gc.BeginFigure(p1, true); gc.LineTo(e); gc.LineTo(p2); gc.EndFigure(true);
                 }
                 return geometry;
             }
-            if (selected) ctx.DrawGeometry(glowBrush, null, Triangle(size + 6));
-            var g = Triangle(size);
-            ctx.DrawGeometry(brush, selected ? new Pen(Solid(t.Panel), 1.4) : null, g);
+            if (selected)
+            {
+                double glowLength = Math.Min(tailLength, headLength + 4);
+                ctx.DrawGeometry(glowBrush, new Pen(glowBrush, 1.5), Triangle(glowLength, headHalf + 3));
+            }
+            var g = Triangle(headLength, headHalf);
+            ctx.DrawGeometry(brush, selected ? new Pen(Solid(t.Panel), 1.4) : new Pen(brush, 0.5), g);
         }
         if (!string.IsNullOrWhiteSpace(link.Label))
         {

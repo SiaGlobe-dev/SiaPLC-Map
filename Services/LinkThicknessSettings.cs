@@ -43,7 +43,11 @@ public static class LinkThicknessSettings
     public static double FromKey(string? key)
         => Options.FirstOrDefault(o => o.Key == key)?.Width ?? Default;
 
-    public static double ArrowSize(double strokeWidth) => 7.4 + strokeWidth * 1.65;
+    /// <summary>Длина наконечника: растёт с толщиной, но остаётся компактной на тонких линиях.</summary>
+    public static double ArrowLength(double strokeWidth) => 13.5 + strokeWidth * 0.65;
+
+    /// <summary>Половина ширины основания наконечника.</summary>
+    public static double ArrowHalfWidth(double strokeWidth) => Math.Max(6.0, 5.0 + strokeWidth * 1.1);
 
     /// <summary>Выбранная стрелка остаётся толще своего обычного состояния.</summary>
     public static double SelectedWidth(double baseWidth) => Math.Max(4.2, baseWidth + 1.4);

@@ -228,11 +228,18 @@ public static class SelfTest
         if (FbdSettings.LeftPins(fbdNode) != 2 || FbdSettings.RightPins(fbdNode) != 1 || FbdSettings.Labels("A\nB").Length != 2 || FbdSettings.LabelAt("A\nB", 1) != "B"
             || FbdSettings.PinRadius(fbdNode) != FbdSettings.DefaultPinRadius || FbdSettings.DefaultPinRadius != 10 || FbdSettings.PinRadius(new MapNode { FbdPinRadius = 99 }) != FbdSettings.MaxPinRadius)
             throw new Exception("generic FBD defaults");
-        fbdNode.Title = "МОЙ БЛОК"; fbdNode.W = 300; fbdNode.H = 190; fbdNode.FbdPinRadius = 14;
+        fbdNode.Title = "МОЙ БЛОК"; fbdNode.W = 300; fbdNode.H = 190; fbdNode.FbdPinRadius = 14; fbdNode.FbdPinSpacing = 60;
         fbdNode.FbdLeftPins = 3; fbdNode.FbdRightPins = 2; fbdNode.FbdLeftLabels = "A\nB\nC"; fbdNode.FbdRightLabels = "Y\nZ";
         var fbdSecond = elementsVm.AddNode("fbd", 1040, 680);
         fbdSecond.Title = "ВТОРОЙ";
         if (FbdSettings.PinRadius(fbdNode) != 14 || FbdSettings.PinRadius(fbdSecond) != 10) throw new Exception("per-node pin radius");
+        if (FbdSettings.PinSpacing(fbdNode) != 60 || Math.Abs(FbdSettings.PinY(fbdNode, 1, 3) - FbdSettings.PinY(fbdNode, 0, 3) - 60) > 0.001
+            || Math.Abs(FbdSettings.PinY(fbdNode, 2, 3) - FbdSettings.PinY(fbdNode, 0, 3) - 120) > 0.001
+            || FbdSettings.PinSpacing(fbdSecond) != FbdSettings.AutoPinSpacing(fbdSecond))
+            throw new Exception("per-node pin spacing: stored=" + fbdNode.FbdPinSpacing + " effective=" + FbdSettings.PinSpacing(fbdNode)
+                + " min=" + FbdSettings.MinPinSpacing(fbdNode) + " max=" + FbdSettings.MaxPinSpacing(fbdNode)
+                + " y=" + FbdSettings.PinY(fbdNode, 0, 3) + "," + FbdSettings.PinY(fbdNode, 1, 3) + "," + FbdSettings.PinY(fbdNode, 2, 3)
+                + " auto2=" + FbdSettings.PinSpacing(fbdSecond) + "/" + FbdSettings.AutoPinSpacing(fbdSecond));
         var rightPin = DiagramRenderer.PinPort(fbdNode, "right", 0);
         var leftPin = DiagramRenderer.PinPort(fbdSecond, "left", 1);
         var leftPinApproach = DiagramRenderer.PinApproach(fbdSecond, "left", 1);
@@ -267,7 +274,8 @@ public static class SelfTest
         if (Math.Abs(LinkThicknessSettings.Default - 2.2) > 0.001 || LinkThicknessSettings.Options.Length != 4
             || LinkThicknessSettings.FromKey("thin") != 1.2 || boldWidth != 5.0 || heavyWidth != 8.0
             || LinkThicknessSettings.Normalize(0) != LinkThicknessSettings.Default || LinkThicknessSettings.Normalize(3.4) != boldWidth
-            || LinkThicknessSettings.KeyFor(heavyWidth) != "heavy" || !(LinkThicknessSettings.ArrowSize(1.2) < LinkThicknessSettings.ArrowSize(heavyWidth)))
+            || LinkThicknessSettings.KeyFor(heavyWidth) != "heavy" || !(LinkThicknessSettings.ArrowLength(1.2) < LinkThicknessSettings.ArrowLength(heavyWidth))
+            || !(LinkThicknessSettings.ArrowHalfWidth(1.2) < LinkThicknessSettings.ArrowHalfWidth(heavyWidth)))
             throw new Exception("link thickness presets");
         foreach (var option in LinkThicknessSettings.Options)
         {
@@ -321,9 +329,24 @@ public static class SelfTest
             throw new Exception("demo weather scenario");
         if (demoFbds.Count != 3 || demoFbds.Any(n => FbdSettings.RightPins(n) != 1) || !demoFbds.Any(n => FbdSettings.LeftPins(n) == 3) || !demoFbds.Any(n => FbdSettings.LeftPins(n) == 4)
             || demoFbds.Select(n => n.Title).OrderBy(t => t).SequenceEqual(new[] { "ЖАРА", "ПОЛИВ", "СУХО" }.OrderBy(t => t)) == false
-            || !demoFbds.Select(n => FbdSettings.PinRadius(n)).SequenceEqual(new[] { 10.0, 12.0, 14.0 })
+            || !demoFbds.Select(n => FbdSettings.PinRadius(n)).SequenceEqual(new[] { 10.0, 16.0, 14.0 })
+            || !demoFbds.Select(n => FbdSettings.PinSpacing(n)).SequenceEqual(new[] { 96.0, 64.0, 104.0 })
             || demoFbds.Any(n => string.IsNullOrWhiteSpace(n.FbdLeftLabels) || string.IsNullOrWhiteSpace(n.FbdRightLabels)))
             throw new Exception("demo configurable FBD variety");
+        foreach (var fb in demoFbds)
+        {
+            double outer = FbdSettings.PinOuterRadius(fb);
+            foreach (var side in new[] { "left", "right" })
+            {
+                int pins = side == "left" ? FbdSettings.LeftPins(fb) : FbdSettings.RightPins(fb);
+                for (int i = 0; i < pins; i++)
+                {
+                    var pin = DiagramRenderer.PinPort(fb, side, i);
+                    if (pin.Y - outer < fb.Y- 0.001 || pin.Y + outer > fb.Y + fb.H + 0.001)
+                        throw new Exception("FBD pin circle stays inside configured card: " + fb.Id + " " + side + ":" + i);
+                }
+            }
+        }
         var demoPinLinks = demo.Links.Where(l => l.FromPin is not null || l.ToPin is not null).ToList();
         if (demo.Links.Count(l => l.FromPin is not null) != 3 || demo.Links.Count(l => l.ToPin is not null) != 5
             || demoPinLinks.Count(l => l.FromPin is not null && l.ToPin is not null) != 2
@@ -363,7 +386,8 @@ public static class SelfTest
         MapStorage.Save(demo, demoPath);
         var demoRoundtrip = MapStorage.Load(demoPath);
         var demoFbdAgain = demoRoundtrip.Nodes.First(n => n.Id == "demo-fbd2");
-        if (demoRoundtrip.Width != 3000 || demoRoundtrip.Height != 2000 || demoFbdAgain.FbdLeftPins != 3 || demoFbdAgain.FbdRightPins != 1 || demoFbdAgain.FbdPinRadius != 12 || FbdSettings.PinRadius(demoFbdAgain) != 12
+        if (demoRoundtrip.Width != 3000 || demoRoundtrip.Height != 2000 || demoFbdAgain.FbdLeftPins != 3 || demoFbdAgain.FbdRightPins != 1 || demoFbdAgain.FbdPinRadius != 16 || FbdSettings.PinRadius(demoFbdAgain) != 16
+            || demoFbdAgain.FbdPinSpacing != 64 || FbdSettings.PinSpacing(demoFbdAgain) != 64
             || demoFbdAgain.FbdLeftLabels != "Влажность\nПорог 40%\nПочва" || demoFbdAgain.Title != "СУХО" || demoFbdAgain.W != 440 || demoFbdAgain.H != 260
             || demoRoundtrip.Links.Count(l => l.FromPin is not null) != 3 || demoRoundtrip.Links.Count(l => l.ToPin is not null) != 5
             || demoRoundtrip.Nodes.Any(n => n.Title is "ДОЖДЬ" or "ГРОЗА" or "РАДУГА") == false)

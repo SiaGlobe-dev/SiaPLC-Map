@@ -37,6 +37,8 @@ public sealed class MapNode
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FbdLeftPins { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FbdRightPins { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? FbdPinRadius { get; set; }
+    /// <summary>Расстояние между центрами соседних кружков, мм; null — автоматическая раскладка по высоте.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? FbdPinSpacing { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FbdLeftLabels { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FbdRightLabels { get; set; }
     public List<string> Children { get; set; } = new();

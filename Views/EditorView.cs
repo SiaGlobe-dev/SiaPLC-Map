@@ -825,13 +825,20 @@ public sealed class EditorView : Grid, IDisposable
     {
         panel.Children.Add(new TextBlock { Text = S("inspector.fbd"), Foreground = B(_theme.Text), FontSize = 13, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
         panel.Children.Add(Hint(S("inspector.fbd_hint")));
-        AddNumberStepper(panel, "field.fbd_left_pins", FbdSettings.LeftPins(n), 0, FbdSettings.MaxPins, 1, "", v => n.FbdLeftPins = (int)Math.Round(v));
-        AddNumberStepper(panel, "field.fbd_right_pins", FbdSettings.RightPins(n), 0, FbdSettings.MaxPins, 1, "", v => n.FbdRightPins = (int)Math.Round(v));
-        AddNumberStepper(panel, "field.fbd_pin_radius", FbdSettings.PinRadius(n), FbdSettings.MinPinRadius, FbdSettings.MaxPinRadius, 1, " мм", v => n.FbdPinRadius = Math.Round(v));
+        // Шаг и радиус меняют допустимые пределы друг друга и высоты: после клика обновляем панель.
+        void GeometryChanged()
+        {
+            if (n.FbdPinSpacing is not null) n.FbdPinSpacing = FbdSettings.ClampPinSpacing(n, n.FbdPinSpacing.Value);
+            Dispatcher.UIThread.Post(RebuildInspector, DispatcherPriority.Background);
+        }
+        AddNumberStepper(panel, "field.fbd_left_pins", FbdSettings.LeftPins(n), 0, FbdSettings.MaxPins, 1, "", v => { n.FbdLeftPins = (int)Math.Round(v); GeometryChanged(); });
+        AddNumberStepper(panel, "field.fbd_right_pins", FbdSettings.RightPins(n), 0, FbdSettings.MaxPins, 1, "", v => { n.FbdRightPins = (int)Math.Round(v); GeometryChanged(); });
+        AddNumberStepper(panel, "field.fbd_pin_radius", FbdSettings.PinRadius(n), FbdSettings.MinPinRadius, FbdSettings.MaxPinRadius, 1, " мм", v => { n.FbdPinRadius = Math.Round(v); GeometryChanged(); });
+        AddNumberStepper(panel, "field.fbd_pin_spacing", FbdSettings.PinSpacing(n), FbdSettings.MinPinSpacing(n), FbdSettings.MaxPinSpacing(n), 1, " мм", v => { n.FbdPinSpacing = FbdSettings.ClampPinSpacing(n, Math.Round(v)); GeometryChanged(); });
         AddStringField(panel, "field.fbd_left_labels", n.FbdLeftLabels ?? "", v => n.FbdLeftLabels = v, true);
         AddStringField(panel, "field.fbd_right_labels", n.FbdRightLabels ?? "", v => n.FbdRightLabels = v, true);
         AddNumberStepper(panel, "field.block_width", n.W, FbdSettings.MinWidth, FbdSettings.MaxWidth, 10, " мм", v => _vm.ResizeNode(n, n.X, n.Y, v, n.H));
-        AddNumberStepper(panel, "field.block_height", n.H, FbdSettings.MinHeight, FbdSettings.MaxHeight, 10, " мм", v => _vm.ResizeNode(n, n.X, n.Y, n.W, v));
+        AddNumberStepper(panel, "field.block_height", n.H, FbdSettings.MinHeight, FbdSettings.MaxHeight, 10, " мм", v => { _vm.ResizeNode(n, n.X, n.Y, n.W, v); GeometryChanged(); });
     }
 
     /// <summary>Размер шрифта в свойствах: кнопки − и +, между ними текущее значение в px.</summary>

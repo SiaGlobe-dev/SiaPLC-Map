@@ -63,6 +63,11 @@ public static class MapStorage
             }
             else n.Kind = MapKinds.Node.Contains(n.Kind) ? n.Kind : "card";
             if (FbdSettings.IsFbdKind(n.Kind) && n.FbdPinRadius is not null) n.FbdPinRadius = FbdSettings.PinRadius(n);
+            if (FbdSettings.IsFbdKind(n.Kind) && n.FbdPinSpacing is not null)
+            {
+                double spacing = n.FbdPinSpacing.Value;
+                n.FbdPinSpacing = double.IsFinite(spacing) && spacing > 0 ? FbdSettings.ClampPinSpacing(n, spacing) : null;
+            }
         }
         return doc;
     }
