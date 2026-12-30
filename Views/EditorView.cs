@@ -47,6 +47,7 @@ public sealed class EditorView : Grid, IDisposable
     private readonly Button _clearButton;
     private readonly TextBlock _dirtyStar;
     private readonly TextBlock _canvasSizeText;
+    private readonly TextBox _pathBox;
     private readonly CanvasPresetStore _canvasPresets = new();
     private readonly MenuFlyout _canvasMenu = new();
     private Border? _paletteSelected;
@@ -64,6 +65,7 @@ public sealed class EditorView : Grid, IDisposable
         _themeName = _theme.DisplayName ?? _theme.Id;
         _shown = runtime.GetOptionValue(SiaBuiltInCommands.ShowSensitiveOptionId)?.GetValue<bool>() == true;
         Background = B(_theme.Bg);
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -127,12 +129,26 @@ public sealed class EditorView : Grid, IDisposable
         row1.Children.Add(_clearButton);
         SetRow(toolbar, 0); Children.Add(toolbar);
 
+        // --- Полный путь к файлу схемы: отдельная строка сразу под верхней панелью ---
+        var pathGrid = new Grid { ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) } } };
+        var pathLabel = new TextBlock { Text = S("path.label"), Foreground = B(_theme.Muted), FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        _pathBox = new TextBox
+        {
+            IsReadOnly = true, AcceptsReturn = false, TextWrapping = TextWrapping.NoWrap, MinHeight = 30, Height = 30,
+            Padding = new Thickness(8, 4), FontSize = 12.5, FontFamily = new FontFamily(_theme.Monospace),
+            Background = B(_theme.InputBg), Foreground = B(_theme.Text), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1), CaretBrush = B(_theme.Accent),
+            HorizontalAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        SetColumn(_pathBox, 1); pathGrid.Children.Add(pathLabel); pathGrid.Children.Add(_pathBox);
+        var pathBar = new Border { Background = B(_theme.PanelAlt), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(12, 4), Child = pathGrid };
+        SetRow(pathBar, 1); Children.Add(pathBar);
+
         // --- Три рабочие колонки ---
         var work = new Grid();
         work.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(215) });
         work.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         work.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(305) });
-        SetRow(work, 1); Children.Add(work);
+        SetRow(work, 2); Children.Add(work);
         var palette = BuildPalette();
         SetColumn(palette, 0); work.Children.Add(palette);
 
@@ -163,7 +179,7 @@ public sealed class EditorView : Grid, IDisposable
         _statusText = (TextBlock)((Grid)statusBar.Child!).Children[0];
         _countText = (TextBlock)((Grid)statusBar.Child!).Children[1];
         _zoomText = (TextBlock)((Grid)statusBar.Child!).Children[2];
-        SetRow(statusBar, 2); Children.Add(statusBar);
+        SetRow(statusBar, 3); Children.Add(statusBar);
 
         _vm.Changed += OnDocumentChanged;
         _vm.SelectionChanged += RebuildInspector;
@@ -566,6 +582,16 @@ public sealed class EditorView : Grid, IDisposable
         _clearButton.IsEnabled = !_vm.IsCanvasEmpty;
     }
 
+    /// <summary>Полный путь к открытому или сохранённому файлу; для нового холста — честное состояние без файла.</summary>
+    private void UpdatePathBar()
+    {
+        if (_pathBox is null) return;
+        bool hasFile = !string.IsNullOrWhiteSpace(_vm.FilePath);
+        _pathBox.Text = hasFile ? _vm.FilePath! : S("path.no_file");
+        _pathBox.Foreground = B(hasFile ? _theme.Text : _theme.Muted);
+        ToolTip.SetTip(_pathBox, _pathBox.Text);
+    }
+
     private void UpdateCounts()
     {
         _countText.Text = F("status.counts", _vm.Document.Nodes.Count, _vm.Document.Links.Count);
@@ -593,6 +619,7 @@ public sealed class EditorView : Grid, IDisposable
         _statusText.Text = MaskPath(_vm.Status);
         UpdateCounts();
         UpdateDirtyIndicator();
+        UpdatePathBar();
     }
 
     private void Error(Exception ex)

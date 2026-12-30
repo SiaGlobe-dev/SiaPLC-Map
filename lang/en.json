@@ -57,6 +57,8 @@
     "cmd.canvas_saved": "Saved presets",
     "cmd.clear_canvas": "Clear canvas",
     "cmd.clear_canvas_tip": "Remove all cards and arrows from the canvas (with confirmation)",
+    "path.label": "Diagram file",
+    "path.no_file": "No file yet — the diagram has not been saved",
     "cmd.export": "Export",
     "cmd.export_png": "PNG",
     "cmd.export_webp": "WebP",

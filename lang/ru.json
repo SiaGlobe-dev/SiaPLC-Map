@@ -57,6 +57,8 @@
     "cmd.canvas_saved": "Сохранённые пресеты",
     "cmd.clear_canvas": "Очистить холст",
     "cmd.clear_canvas_tip": "Удалить все карточки и стрелки с холста (с подтверждением)",
+    "path.label": "Файл схемы",
+    "path.no_file": "Файл ещё не создан — схема не сохранена",
     "cmd.export": "Экспорт",
     "cmd.export_png": "PNG",
     "cmd.export_webp": "WebP",

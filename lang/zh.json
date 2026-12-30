@@ -57,6 +57,8 @@
     "cmd.canvas_saved": "已保存的预设",
     "cmd.clear_canvas": "清空画布",
     "cmd.clear_canvas_tip": "删除画布上的所有卡片和箭头（需确认）",
+    "path.label": "图纸文件",
+    "path.no_file": "尚未创建文件——图纸尚未保存",
     "cmd.export": "导出",
     "cmd.export_png": "PNG",
     "cmd.export_webp": "WebP",

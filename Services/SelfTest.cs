@@ -104,6 +104,7 @@ public static class SelfTest
         // Сохранение и обратное чтение.
         string path = Path.Combine(directory, "roundtrip.map.json");
         if (!vm.SaveToPath(path)) throw new Exception("save");
+        if (vm.FilePath != path) throw new Exception("saved file path");
         var vm2 = new MapViewModel();
         if (!vm2.OpenPath(path) || vm2.Document.Nodes.Count != vm.Document.Nodes.Count || vm2.Document.Links.Count != vm.Document.Links.Count)
             throw new Exception("load");
@@ -190,7 +191,7 @@ public static class SelfTest
 
         // Новый холст состоит только из обычных редактируемых карточек; очистка отменяется.
         var fresh = new MapViewModel();
-        if (fresh.Dirty || fresh.Document.Nodes.Count < 6 || fresh.Document.Nodes.Any(n => !MapKinds.Node.Contains(n.Kind)))
+        if (fresh.Dirty || fresh.FilePath is not null || fresh.Document.Nodes.Count < 6 || fresh.Document.Nodes.Any(n => !MapKinds.Node.Contains(n.Kind)))
             throw new Exception("default editable starter");
         int starterNodes = fresh.Document.Nodes.Count;
         if (!fresh.ClearCanvas() || fresh.Document.Nodes.Count != 0 || fresh.Document.Links.Count != 0 || !fresh.Dirty || !fresh.CanUndo)
