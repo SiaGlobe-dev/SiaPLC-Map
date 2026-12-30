@@ -41,8 +41,11 @@
 
 ## Сборка
 
-Контракт выпуска — `build.json`; промежуточные файлы уходят в `SiaSync-Build` через `Directory.Build.props`.
-Рабочий режим — debug, `create_zip: false`: в Store программа не публикуется. Диагностика
-`SiaPLC-Map.exe --smoke-test <папка>` проверяет модель, обратный JSON и экспорт всех форматов.
+Исходники: [SiaGlobe-dev/SiaPLC-Map](https://github.com/SiaGlobe-dev/SiaPLC-Map). Контракт выпуска — `build.json`;
+промежуточные файлы уходят в `SiaSync-Build` через `Directory.Build.props`.
+Текущий режим — debug, `create_zip: false`. SiaPublish кладёт debug-сборку в локальный канал Store, но публичного
+release и публичной страницы программы нет: запись реестра `hidden`, `visibility: private`, `downloadable: false`.
+Диагностика `SiaPLC-Map.exe --smoke-test <папка>` проверяет модель, обратный JSON, операции редактора и экспорт
+PNG/WebP/SVG/PDF во всех четырёх темах.
 
 Автор: Elena Me · SiaGlobe © 2026 · MIT · https://siaplc.ru
