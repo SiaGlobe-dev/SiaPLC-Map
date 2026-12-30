@@ -107,6 +107,7 @@ public static class SelfTest
         var vm2 = new MapViewModel();
         if (!vm2.OpenPath(path) || vm2.Document.Nodes.Count != vm.Document.Nodes.Count || vm2.Document.Links.Count != vm.Document.Links.Count)
             throw new Exception("load");
+        if (vm.Dirty) throw new Exception("save did not clear dirty");
         Ok("save_load_json");
 
         // Чистая математика жестов: колесо вокруг курсора и панорамирование средней кнопкой.
@@ -186,6 +187,18 @@ public static class SelfTest
             || FontSizing.StepSize(72, 1, FontSizing.MinSize, FontSizing.BodyMax) != 72)
             throw new Exception("font size stepper step/bounds");
         Ok("font_size_stepper_step_bounds");
+
+        // Новый холст состоит только из обычных редактируемых карточек; очистка отменяется.
+        var fresh = new MapViewModel();
+        if (fresh.Dirty || fresh.Document.Nodes.Count < 6 || fresh.Document.Nodes.Any(n => !MapKinds.Node.Contains(n.Kind)))
+            throw new Exception("default editable starter");
+        int starterNodes = fresh.Document.Nodes.Count;
+        if (!fresh.ClearCanvas() || fresh.Document.Nodes.Count != 0 || fresh.Document.Links.Count != 0 || !fresh.Dirty || !fresh.CanUndo)
+            throw new Exception("clear canvas");
+        if (fresh.ClearCanvas()) throw new Exception("clear empty canvas should be no-op");
+        fresh.UndoCommand.Execute(null);
+        if (fresh.Document.Nodes.Count != starterNodes) throw new Exception("clear canvas undo");
+        Ok("default_cards_clear_undo");
 
         var doc = SampleMaps.SiaDeskService();
         MapStorage.Save(doc, Path.Combine(directory, "SiaDeskService.map.json"));

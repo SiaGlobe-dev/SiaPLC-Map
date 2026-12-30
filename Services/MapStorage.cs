@@ -43,8 +43,8 @@ public static class MapStorage
         MapDocument? doc = Deserialize(json);
         if (doc is null) throw new InvalidDataException("empty document");
         if (doc.Format != "siaglobe/thematic-map/1") throw new InvalidDataException("format: " + doc.Format);
-        doc.Width = Math.Clamp(doc.Width, 300, 8000);
-        doc.Height = Math.Clamp(doc.Height, 200, 8000);
+        doc.Width = Math.Clamp(doc.Width, CanvasFormats.MinWidth, CanvasFormats.MaxSide);
+        doc.Height = Math.Clamp(doc.Height, CanvasFormats.MinHeight, CanvasFormats.MaxSide);
         doc.Grid = Math.Clamp(doc.Grid, 4, 100);
         doc.Nodes ??= new();
         doc.Links ??= new();

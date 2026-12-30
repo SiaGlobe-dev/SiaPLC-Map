@@ -44,6 +44,8 @@ public sealed class EditorView : Grid, IDisposable
     private readonly TextBlock _zoomText;
     private readonly Button _undoButton;
     private readonly Button _redoButton;
+    private readonly Button _clearButton;
+    private readonly TextBlock _dirtyStar;
     private readonly TextBlock _canvasSizeText;
     private readonly CanvasPresetStore _canvasPresets = new();
     private readonly MenuFlyout _canvasMenu = new();
@@ -73,13 +75,20 @@ public sealed class EditorView : Grid, IDisposable
             Background = B(_theme.PanelAlt), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(0, 0, 0, 1),
             Padding = new Thickness(12, 7), Child = row1,
         };
-        AddTool(row1, "ICON-015", "cmd.new_tip", _vm.New);
+        AddTool(row1, "ICON-015", "cmd.new_tip", () => _ = NewWithConfirmationAsync());
         AddTool(row1, "ICON-014", "cmd.open_tip", () => _vm.OpenCommand.Execute(null));
         AddTool(row1, "ICON-042", "cmd.save_tip", () => _vm.SaveCommand.Execute(null));
         AddTool(row1, "ICON-043", "cmd.save_as_tip", () => _vm.SaveAsCommand.Execute(null));
         AddToolSeparator(row1);
         _undoButton = AddTool(row1, "ICON-044", "cmd.undo_tip", () => _vm.UndoCommand.Execute(null));
         _redoButton = AddTool(row1, "ICON-045", "cmd.redo_tip", () => _vm.RedoCommand.Execute(null));
+        _dirtyStar = new TextBlock
+        {
+            Text = "★", FontSize = 28, FontWeight = FontWeight.Bold, Foreground = B(_theme.Accent),
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 3, 0), IsVisible = false,
+        };
+        ToolTip.SetTip(_dirtyStar, S("status.dirty_star_tip"));
+        row1.Children.Add(_dirtyStar);
         AddToolSeparator(row1);
         AddTool(row1, "ICON-020", "cmd.zoom_out_tip", () => _vm.ZoomOutCommand.Execute(null));
         AddTool(row1, "ICON-046", "cmd.fit_tip", () => _vm.FitCommand.Execute(null));
@@ -106,6 +115,16 @@ public sealed class EditorView : Grid, IDisposable
             exportMenu.Items.Add(item);
         }
         exportButton.Flyout = exportMenu;
+        AddToolSeparator(row1);
+        _clearButton = new Button
+        {
+            Content = S("cmd.clear_canvas"), Height = 34, Padding = new Thickness(12, 6), Margin = new Thickness(0, 0, 4, 0),
+            Background = B(_theme.PanelAlt), Foreground = B(_theme.Alarm), BorderBrush = B(_theme.Alarm), BorderThickness = new Thickness(1.5),
+            FontSize = 13, FontWeight = FontWeight.Bold, VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(_clearButton, S("cmd.clear_canvas_tip"));
+        _clearButton.Click += async (_, _) => await ConfirmClearCanvasAsync();
+        row1.Children.Add(_clearButton);
         SetRow(toolbar, 0); Children.Add(toolbar);
 
         // --- Три рабочие колонки ---
@@ -539,6 +558,14 @@ public sealed class EditorView : Grid, IDisposable
         UpdateStatus();
     }
 
+    /// <summary>Звезда темы показывает несохранённые правки; пустой холст не предлагает очистку.</summary>
+    private void UpdateDirtyIndicator()
+    {
+        if (_dirtyStar is null || _clearButton is null) return;
+        _dirtyStar.IsVisible = _vm.Dirty;
+        _clearButton.IsEnabled = !_vm.IsCanvasEmpty;
+    }
+
     private void UpdateCounts()
     {
         _countText.Text = F("status.counts", _vm.Document.Nodes.Count, _vm.Document.Links.Count);
@@ -550,6 +577,7 @@ public sealed class EditorView : Grid, IDisposable
     {
         _undoButton.IsEnabled = _vm.CanUndo;
         _redoButton.IsEnabled = _vm.CanRedo;
+        UpdateDirtyIndicator();
         if (_vm.Dirty) _statusText.Text = _shown ? _vm.Status : MaskPath(_vm.Status);
     }
 
@@ -564,6 +592,7 @@ public sealed class EditorView : Grid, IDisposable
         if (_statusText is null) return;
         _statusText.Text = MaskPath(_vm.Status);
         UpdateCounts();
+        UpdateDirtyIndicator();
     }
 
     private void Error(Exception ex)
@@ -835,14 +864,6 @@ public sealed class EditorView : Grid, IDisposable
         AddInspectorButton(examples, "cmd.sample", () => _vm.LoadSampleCommand.Execute(null));
         AddInspectorButton(examples, "cmd.sample_weather", () => _vm.LoadWeatherCommand.Execute(null));
         panel.Children.Add(examples);
-        AddStringField(panel, "field.doc_title", _vm.Document.Title, v => _vm.Document.Title = v);
-        AddStringField(panel, "field.doc_subtitle", _vm.Document.Subtitle, v => _vm.Document.Subtitle = v, true);
-        AddStringField(panel, "field.version", _vm.Document.Version, v => _vm.Document.Version = v);
-        AddStringField(panel, "field.top_badge", _vm.Document.TopBadge, v => _vm.Document.TopBadge = v);
-        AddStringField(panel, "field.logo", _vm.Document.Logo, v => _vm.Document.Logo = v);
-        AddStringField(panel, "field.footer_left", _vm.Document.FooterLeft, v => _vm.Document.FooterLeft = v);
-        AddStringField(panel, "field.footer_note", _vm.Document.FooterNote, v => _vm.Document.FooterNote = v, true);
-        AddStringField(panel, "field.footer_right", _vm.Document.FooterRight, v => _vm.Document.FooterRight = v);
         AddNumberField(panel, "field.grid", _vm.Document.Grid, v => { _vm.Document.Grid = Math.Clamp((int)Math.Round(v), 4, 100); });
         var snap = new CheckBox { Content = S("field.snap"), IsChecked = _vm.Document.Snap, Foreground = B(_theme.Text), Margin = new Thickness(0, 8, 0, 0) };
         snap.IsCheckedChanged += (_, _) =>
@@ -868,17 +889,56 @@ public sealed class EditorView : Grid, IDisposable
         catch (Exception ex) { Error(ex); }
     }
 
-    private async void OnRequestSaveAs()
+    /// <summary>Сохранение через выбор файла; true — схема действительно записана.</summary>
+    private async Task<bool> SaveInteractiveAsync(bool forcePicker = false)
     {
         try
         {
-            var top = TopLevel.GetTopLevel(this); if (top is null) return;
+            if (!forcePicker && !string.IsNullOrWhiteSpace(_vm.FilePath)) return _vm.SaveToPath(_vm.FilePath);
+            var top = TopLevel.GetTopLevel(this); if (top is null) return false;
             var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
                 Title = S("dialog.save_title"), SuggestedFileName = S("dialog.default_name"),
                 FileTypeChoices = new[] { MapType() }, DefaultExtension = "json", ShowOverwritePrompt = true,
             });
-            if (file is not null) _vm.SaveToPath(file.Path.LocalPath);
+            return file is not null && _vm.SaveToPath(file.Path.LocalPath);
+        }
+        catch (Exception ex) { Error(ex); return false; }
+    }
+
+    private async void OnRequestSaveAs() => await SaveInteractiveAsync(true);
+
+    /// <summary>Новый холст только после проверки несохранённых правок.</summary>
+    private async Task NewWithConfirmationAsync()
+    {
+        try
+        {
+            if (_vm.Dirty)
+            {
+                if (TopLevel.GetTopLevel(this) is not Window owner) return;
+                var choice = await MapConfirmDialog.AskUnsavedAsync(owner, _runtime, _vm.Document.Title);
+                if (choice == MapConfirmDialog.Choice.Cancel) return;
+                if (choice == MapConfirmDialog.Choice.Save && !await SaveInteractiveAsync()) return;
+            }
+            _vm.New();
+            _canvas.Focus();
+            Dispatcher.UIThread.Post(Fit, DispatcherPriority.Background);
+            Logging.Write("new canvas");
+        }
+        catch (Exception ex) { Error(ex); }
+    }
+
+    /// <summary>Очистка после предупреждения; действие попадает в отмену Ctrl+Z.</summary>
+    private async Task ConfirmClearCanvasAsync()
+    {
+        try
+        {
+            if (_vm.IsCanvasEmpty) { _vm.SetStatusKey("status.canvas_empty"); return; }
+            if (TopLevel.GetTopLevel(this) is not Window owner) return;
+            var choice = await MapConfirmDialog.ConfirmClearAsync(owner, _runtime, _vm.Document.Nodes.Count, _vm.Document.Links.Count);
+            if (choice != MapConfirmDialog.Choice.Discard) return;
+            if (_vm.ClearCanvas()) Logging.Write("canvas cleared");
+            _canvas.Focus();
         }
         catch (Exception ex) { Error(ex); }
     }

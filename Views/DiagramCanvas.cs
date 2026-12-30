@@ -204,7 +204,6 @@ public sealed class DiagramCanvas : Control
         if (_drag is null) return;
         _drag = null; _anchorId = null; _origins.Clear();
         _vm.EndGesture();
-        _vm.Touch();
         if (e is not null) e.Pointer.Capture(null);
         InvalidateVisual();
     }

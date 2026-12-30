@@ -17,20 +17,50 @@ public static class SampleMaps
     {
         var doc = new MapDocument
         {
-            Title = "Новая тематическая схема",
-            Subtitle = "Опишите архитектуру, роль или поток данных",
-            Version = "0.1.0 · draft",
-            TopBadge = "ТЕМАТИЧЕСКАЯ СХЕМА",
-            FooterLeft = "SiaGlobe © 2026 · MIT · siaplc.ru",
-            FooterNote = "Схема создана в SiaPLC-Map. Это не скриншот программы.",
-            FooterRight = "SiaPLC-Map",
-            Logo = "Sm",
+            Title = "Новая схема",
+            Subtitle = "Стартовый набор редактируемых карточек",
         };
+        // Новый холст — не жёстко нарисованная картинка, а обычные редактируемые карточки.
+        // Всё лишнее можно выделить и удалить или очистить весь холст одной командой.
         doc.Nodes.Add(new MapNode
         {
-            Id = "idea", Kind = "card", X = 560, Y = 360, W = 420, H = 210,
-            Title = "Начните с карточки", Body = "Перетащите блок из палитры слева или нажмите на него.\nЗатем выберите блок и отредактируйте текст справа.",
-            Footer = "SIA GLOBE · MAP", Accent = "orange", TitleSize = 26, BodySize = 18,
+            Id = "starter-title", Kind = "role", X = 70, Y = 48, W = 900, H = 150,
+            Title = "Новая схема", Body = "Опишите здесь назначение схемы, процесса или идеи.",
+            Footer = "ТЕМАТИЧЕСКАЯ КАРТА", Accent = "orange", TitleSize = 36, BodySize = 19,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "starter-badge", Kind = "badge", X = 1240, Y = 68, W = 250, H = 42,
+            Title = "НОВЫЙ ХОЛСТ", Accent = "blue", TitleSize = 15,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "starter-heading", Kind = "heading", X = 70, Y = 242, W = 1420, H = 34,
+            Title = "КАК НАЧАТЬ", Accent = "orange", TitleSize = 20,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "starter-step-1", Kind = "stage", X = 70, Y = 315, W = 440, H = 220,
+            Title = "1 · Добавьте блоки", Body = "Перетащите нужную карточку из левой палитры на это место. Блок встанет туда, где вы отпустили мышь.",
+            Footer = "ПАЛИТРА", Accent = "orange", TitleSize = 25, BodySize = 18,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "starter-step-2", Kind = "stage", X = 530, Y = 315, W = 440, H = 220,
+            Title = "2 · Наполните смыслом", Body = "Выберите блок на холсте и измените текст, цвет и размер шрифта в свойствах справа.",
+            Footer = "ТЕКСТ И ЦВЕТ", Accent = "blue", TitleSize = 25, BodySize = 18,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "starter-step-3", Kind = "stage", X = 990, Y = 315, W = 480, H = 220,
+            Title = "3 · Свяжите стрелками", Body = "Дважды щёлкните по исходной карточке, затем нажмите на другую. Линия сама обойдёт карточки.",
+            Footer = "СТРЕЛКИ", Accent = "green", TitleSize = 25, BodySize = 18,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "starter-note", Kind = "note", X = 70, Y = 575, W = 1420, H = 64,
+            Body = "Всё на листе — обычные карточки: их можно двигать, менять и удалять. «Очистить холст» уберёт всё, а звёздочка вверху покажет несохранённые изменения.",
+            Accent = "muted", BodySize = 18,
         });
         return doc;
     }
@@ -39,10 +69,8 @@ public static class SampleMaps
     {
         var doc = new MapDocument
         {
-            Title = "Погода по команде", Subtitle = "SiaPLC-FBD-Mini → SiaPLC-HMI-Mini · учебный пример", Version = "1.0 · схема",
-            TopBadge = "ТЕМАТИЧЕСКАЯ СХЕМА · УЧЕБНЫЙ ПРИМЕР", FooterLeft = "SiaGlobe © 2026 · MIT · siaplc.ru",
-            FooterNote = "Одна команда 1…14 — два облика иконки. Схема показывает поток данных, а не электрическую цепь.",
-            FooterRight = "FBD → weather_code → HMI", Logo = "Wx", Width = 1560, Height = 880,
+            Title = "Погода по команде", Subtitle = "SiaPLC-FBD-Mini → SiaPLC-HMI-Mini · учебный пример",
+            Width = 1560, Height = 880,
         };
         var items = new[]
         {
@@ -90,10 +118,6 @@ public static class SampleMaps
         var doc = new MapDocument
         {
             Title = "SiaDeskService", Subtitle = "Системная служба удалённого доступа · Windows x64 · Rust",
-            Version = "0.1.85 · release", TopBadge = "ТЕМАТИЧЕСКАЯ СХЕМА · НЕ СКРИНШОТ GUI",
-            FooterLeft = "SiaGlobe © 2026 · MIT · siaplc.ru",
-            FooterNote = "Иллюстрация роли и API. Внешний вид условный: у службы нет собственного окна.",
-            FooterRight = "HTTP + WebSocket · порт 48803 · SiaDeskService 0.1.85 · release", Logo = "Ss",
             Width = 1560, Height = 960,
         };
         doc.Nodes.Add(new MapNode

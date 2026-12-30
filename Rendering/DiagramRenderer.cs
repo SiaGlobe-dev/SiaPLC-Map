@@ -389,9 +389,6 @@ public static class DiagramRenderer
             for (double y = 0; y <= doc.Height; y += doc.Grid)
                 ctx.DrawLine(gpen, new Point(0, y), new Point(doc.Width, y));
         }
-        DrawHeader(ctx, doc, t, themeName);
-        DrawFooter(ctx, doc, t);
-
         var containers = doc.Nodes.Where(n => n.Kind == "container").ToList();
         var rest = doc.Nodes.Where(n => n.Kind != "container").ToList();
         foreach (var n in containers) DrawNode(ctx, n, t, doc);
@@ -431,62 +428,6 @@ public static class DiagramRenderer
                 ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(24, accent.R, accent.G, accent.B)),
                     new Pen(new SolidColorBrush(accent), 2.8), new RoundedRect(inner, Math.Max(2, radius - inset)));
             }
-        }
-    }
-
-    private static void DrawHeader(DrawingContext ctx, MapDocument doc, SiaThemeSpec t, string themeName)
-    {
-        double x = 70;
-        var accent = Solid(t.Accent);
-        // Мягкая верхняя акцентная полоса.
-        ctx.DrawRectangle(accent, null, new Rect(0, 0, doc.Width, 3));
-        var logoRect = new Rect(x, 62, 70, 70);
-        ctx.DrawRectangle(Solid(t.Panel), null, new RoundedRect(new Rect(logoRect.X - 2, logoRect.Y - 2, logoRect.Width + 4, logoRect.Height + 4), 20));
-        ctx.DrawRectangle(accent, null, new RoundedRect(logoRect, 18));
-        double logoSize = 30;
-        var logo = Text(doc.Logo, Face(t, true), logoSize, Solid(t.LogoFg));
-        ctx.DrawText(logo, new Point(logoRect.X + (logoRect.Width - logo.Width) / 2, logoRect.Y + (logoRect.Height - logo.Height) / 2));
-        double tx = x + 92;
-        var title = Text(doc.Title, Face(t, true), 46, Solid(t.Text));
-        ctx.DrawText(title, new Point(tx, 50));
-        if (!string.IsNullOrWhiteSpace(doc.Version))
-        {
-            var version = Text(doc.Version, Face(t, true, true), 17, accent);
-            if (tx + title.Width + 22 + version.Width < doc.Width - 400)
-                ctx.DrawText(version, new Point(tx + title.Width + 22, 79));
-        }
-        DrawBlockText(ctx, doc.Subtitle, Face(t), 19, Solid(t.Muted), tx + 2, 112, doc.Width - 530, 1.32, 148);
-
-        double right = doc.Width - 70;
-        if (!string.IsNullOrWhiteSpace(doc.TopBadge))
-        {
-            var badge = Text(doc.TopBadge, Face(t, true), 12, accent);
-            double w = badge.Width + 32, h = 32;
-            var rect = new Rect(right - w, 64, w, h);
-            ctx.DrawRectangle(Alpha(t.Accent, 12), new Pen(Alpha(t.Accent, 150), 1), new RoundedRect(rect, h / 2));
-            ctx.DrawText(badge, new Point(rect.X + 16, rect.Y + (h - badge.Height) / 2));
-        }
-        string themeLabel = themeName.ToUpperInvariant();
-        var themeText = Text(themeLabel, Face(t, true), 13, new SolidColorBrush(OnColor(Color.Parse(t.Accent))));
-        double tw = themeText.Width + 40;
-        var themeRect = new Rect(right - tw, 105, tw, 31);
-        ctx.DrawRectangle(accent, null, new RoundedRect(themeRect, 15.5));
-        ctx.DrawText(themeText, new Point(themeRect.X + 20, themeRect.Y + (themeRect.Height - themeText.Height) / 2));
-    }
-
-    private static void DrawFooter(DrawingContext ctx, MapDocument doc, SiaThemeSpec t)
-    {
-        double lineY = doc.Height - 82;
-        ctx.DrawLine(new Pen(Solid(t.Line), 1.1), new Point(70, lineY), new Point(doc.Width - 70, lineY));
-        double left = 70, right = doc.Width - 70;
-        var footer = Text(doc.FooterLeft, Face(t, true), 13, Solid(t.Text));
-        ctx.DrawText(footer, new Point(left, lineY + 12));
-        if (!string.IsNullOrWhiteSpace(doc.FooterNote))
-            DrawBlockText(ctx, doc.FooterNote, Face(t), 11.5, Solid(t.Muted), left, lineY + 37, doc.Width * 0.61, 1.3, doc.Height - 4);
-        if (!string.IsNullOrWhiteSpace(doc.FooterRight))
-        {
-            var f = Text(doc.FooterRight, Face(t, false, true), 11.5, Solid(t.Muted));
-            ctx.DrawText(f, new Point(Math.Max(doc.Width * 0.62, right - f.Width), lineY + 14));
         }
     }
 

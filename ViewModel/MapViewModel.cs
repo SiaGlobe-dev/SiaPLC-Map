@@ -188,6 +188,24 @@ public sealed class MapViewModel
         SetStatusKey("status.new");
     }
 
+    public bool IsCanvasEmpty => Document.Nodes.Count == 0 && Document.Links.Count == 0;
+
+    /// <summary>Убирает все карточки и стрелки, сохраняя формат листа. Отменяется через Ctrl+Z.</summary>
+    public bool ClearCanvas()
+    {
+        if (IsCanvasEmpty) { SetStatusKey("status.canvas_empty"); return false; }
+        BeginGesture();
+        Document.Nodes.Clear();
+        Document.Links.Clear();
+        SelectedIds.Clear(); SelectedLinkId = null; PendingLinkSource = null;
+        if (LinkMode) { LinkMode = false; LinkModeChanged?.Invoke(); }
+        EndGesture();
+        SelectionChanged?.Invoke();
+        NotifyStructure();
+        SetStatusKey("status.canvas_cleared");
+        return true;
+    }
+
     public void LoadSiaDesk()
     {
         LoadDocument(SampleMaps.SiaDeskService(), null);

@@ -5,14 +5,8 @@ namespace SiaPLC.Map.Models;
 public sealed class MapDocument
 {
     public string Format { get; set; } = "siaglobe/thematic-map/1";
-    public string Title { get; set; } = "Новая тематическая схема";
+    public string Title { get; set; } = "Новая схема";
     public string Subtitle { get; set; } = "";
-    public string Version { get; set; } = "0.1.0 · draft";
-    public string TopBadge { get; set; } = "ТЕМАТИЧЕСКАЯ СХЕМА";
-    public string FooterLeft { get; set; } = "SiaGlobe © 2026 · MIT · siaplc.ru";
-    public string FooterNote { get; set; } = "";
-    public string FooterRight { get; set; } = "";
-    public string Logo { get; set; } = "Sm";
     public double Width { get; set; } = 1560;
     public double Height { get; set; } = 960;
     public bool Snap { get; set; } = true;
