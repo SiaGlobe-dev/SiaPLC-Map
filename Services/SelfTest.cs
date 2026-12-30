@@ -97,7 +97,7 @@ public static class SelfTest
 
         // Как в FBD: лист живёт в большом рабочем поле, поэтому колесо сохраняет точку под
         // курсором в любом месте окна, включая края, и при серии щелчков вверх/вниз.
-        const double pad = 4096, vw = 1200, vh = 800, dw = 2000, dh = 3000;
+        const double pad = 8192, vw = 1200, vh = 800, dw = 2000, dh = 3000;
         var pointerCases = new[] { (x: 0.0, y: 0.0), (x: vw, y: 0.0), (x: 0.0, y: vh), (x: vw, y: vh), (x: 137.0, y: 611.0), (x: vw - 1, y: vh - 1) };
         foreach (var pointer in pointerCases)
         {

@@ -30,7 +30,7 @@ public sealed class EditorView : Grid, IDisposable
     /// Запас рабочего поля вокруг листа. Он больше окна: ScrollViewer больше не упирает
     /// offset в край документа, поэтому колесо сохраняет точку под курсором в любом месте.
     /// </summary>
-    private const double CanvasPadding = 4096;
+    private const double CanvasPadding = 8192;
     private readonly SiaUiRuntime _runtime;
     private readonly MapViewModel _vm;
     private readonly SiaThemeSpec _theme;
@@ -360,32 +360,23 @@ public sealed class EditorView : Grid, IDisposable
         e.Handled = true;
         if (Math.Abs(newZoom - oldZoom) < 0.0001) return;
 
-        // Текущий масштаб отрисовки берём по фактическому размеру холста: при быстрых
-        // щелчках колеса предыдущая раскладка может ещё не завершиться.
-        double renderedZoom = _canvas.Bounds.Width > 1 && _vm.Document.Width > 0 ? _canvas.Bounds.Width / _vm.Document.Width : oldZoom;
-        if (Math.Abs(renderedZoom - oldZoom) < 0.0001) renderedZoom = oldZoom;
         var viewport = e.GetPosition(_scroll);
-        var canvasPoint = e.GetPosition(_canvas);
-        double documentX = canvasPoint.X / Math.Max(0.0001, renderedZoom);
-        double documentY = canvasPoint.Y / Math.Max(0.0001, renderedZoom);
+        // Дочитываем положение из уже назначенной камеры (zoom + offset), а не из
+        // фактической раскладки: быстрые щелчки колеса успевают прийти до её завершения.
+        var currentOffset = _scroll.Offset;
+        double documentX = (viewport.X + currentOffset.X - CanvasPadding) / oldZoom;
+        double documentY = (viewport.Y + currentOffset.Y - CanvasPadding) / oldZoom;
         double targetX = ViewportMath.ZoomAnchorOffset(documentX, newZoom, viewport.X, CanvasPadding);
         double targetY = ViewportMath.ZoomAnchorOffset(documentY, newZoom, viewport.Y, CanvasPadding);
+        double contentWidth = _vm.Document.Width * newZoom + CanvasPadding * 2;
+        double contentHeight = _vm.Document.Height * newZoom + CanvasPadding * 2;
+        var nextOffset = new Vector(
+            ViewportMath.ClampOffset(targetX, contentWidth, _scroll.Viewport.Width),
+            ViewportMath.ClampOffset(targetY, contentHeight, _scroll.Viewport.Height));
+        // Обе части камеры назначаем в одном обработчике, без отложенного кадра:
+        // иначе Avalonia успевает нарисовать новый масштаб на старом offset — и лист дёргается.
         _vm.SetZoom(newZoom);
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (_scroll is null || _canvas is null) return;
-            double contentWidth = _vm.Document.Width * newZoom + CanvasPadding * 2;
-            double contentHeight = _vm.Document.Height * newZoom + CanvasPadding * 2;
-            _scroll.Offset = new Vector(
-                ViewportMath.ClampOffset(targetX, contentWidth, _scroll.Viewport.Width),
-                ViewportMath.ClampOffset(targetY, contentHeight, _scroll.Viewport.Height));
-            // Диагностика якоря: при точном расчёте residual равен нулю с точностью до пикселя.
-            double anchoredX = documentX * newZoom - (_scroll.Offset.X - CanvasPadding);
-            double anchoredY = documentY * newZoom - (_scroll.Offset.Y - CanvasPadding);
-            Logging.Write("wheel zoom: " + oldZoom.ToString("0.###") + " -> " + newZoom.ToString("0.###")
-                + " pointer=" + viewport.X.ToString("0.#") + "," + viewport.Y.ToString("0.#")
-                + " anchorError=" + (anchoredX - viewport.X).ToString("0.##") + "," + (anchoredY - viewport.Y).ToString("0.##"));
-        }, DispatcherPriority.Background);
+        _scroll.Offset = nextOffset;
     }
 
     /// <summary>Средняя кнопка мыши тянет видимую область холста, не меняя документ.</summary>
