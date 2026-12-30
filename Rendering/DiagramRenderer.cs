@@ -133,6 +133,20 @@ public static class DiagramRenderer
             if (to == "auto") to = autoHorizontal ? (bc.X >= ac.X ? "left" : "right") : (bc.Y >= ac.Y ? "top" : "bottom");
         }
         var p1 = Port(a, from); var p2 = Port(b, to);
+        var direct = SimpleRoute(p1, p2, from, to);
+        var v1 = Outward(from); var v2 = Outward(to);
+        // Сначала пробуем обойти карточки с комфортным зазором; в тесной раскладке
+        // уменьшаем его, но никогда не пускаем линию сквозь блок.
+        foreach (double clearance in new[] { 16d, 10d, 6d, 3d })
+        {
+            var around = RouteAroundCards(doc, a, b, p1, p2, v1, v2, clearance);
+            if (around is not null) return around;
+        }
+        return direct;
+    }
+
+    private static List<Point> SimpleRoute(Point p1, Point p2, string from, string to)
+    {
         var points = new List<Point> { p1 };
         bool h1 = IsHorizontal(from), h2 = IsHorizontal(to);
         if (h1 && h2)
@@ -163,6 +177,178 @@ public static class DiagramRenderer
         }
         if (points[^1] != p2) points.Add(p2);
         return points;
+    }
+
+    private static (double dx, double dy) Outward(string side) => side switch
+    {
+        "left" => (-1, 0), "right" => (1, 0), "top" => (0, -1), "bottom" => (0, 1), _ => (0, 0),
+    };
+
+    private static Rect Inflate(Rect r, double by) => new(r.X - by, r.Y - by, r.Width + by * 2, r.Height + by * 2);
+
+    // Изгиб дороже небольшого обхода: так трасса остаётся спокойной, а не «лесенкой».
+    private const double BendPenalty = 28;
+    private const double CoordEpsilon = 1e-7;
+
+    private static List<double> DistinctCoordinates(IEnumerable<double> source)
+    {
+        var result = new List<double>();
+        foreach (double v in source.OrderBy(v => v))
+            if (result.Count == 0 || Math.Abs(result[^1] - v) > 1e-6) result.Add(v);
+        return result;
+    }
+
+    private static int NearestCoordinate(IReadOnlyList<double> values, double target)
+    {
+        int best = 0;
+        for (int i = 1; i < values.Count; i++)
+            if (Math.Abs(values[i] - target) < Math.Abs(values[best] - target)) best = i;
+        return best;
+    }
+
+    private static bool SegmentBlocked(IReadOnlyList<Rect> obstacles, Point a, Point b)
+    {
+        double minX = Math.Min(a.X, b.X), maxX = Math.Max(a.X, b.X);
+        double minY = Math.Min(a.Y, b.Y), maxY = Math.Max(a.Y, b.Y);
+        bool horizontal = Math.Abs(a.Y - b.Y) < CoordEpsilon;
+        bool vertical = Math.Abs(a.X - b.X) < CoordEpsilon;
+        if (!horizontal && !vertical) return true;
+        foreach (var r in obstacles)
+        {
+            double right = r.X + r.Width, bottom = r.Y + r.Height;
+            if (horizontal)
+            {
+                if (a.Y > r.Y + CoordEpsilon && a.Y < bottom - CoordEpsilon &&
+                    maxX > r.X + CoordEpsilon && minX < right - CoordEpsilon) return true;
+            }
+            else if (a.X > r.X + CoordEpsilon && a.X < right - CoordEpsilon &&
+                     maxY > r.Y + CoordEpsilon && minY < bottom - CoordEpsilon) return true;
+        }
+        return false;
+    }
+
+    private static bool SamePoint(Point a, Point b) => Math.Abs(a.X - b.X) < 1e-6 && Math.Abs(a.Y - b.Y) < 1e-6;
+
+    private static List<Point> SimplifyRoute(List<Point> points)
+    {
+        var result = new List<Point>();
+        foreach (var p in points)
+        {
+            if (result.Count > 0 && SamePoint(result[^1], p)) continue;
+            while (result.Count >= 2)
+            {
+                var a = result[^2]; var b = result[^1];
+                bool sameX = Math.Abs(a.X - b.X) < CoordEpsilon && Math.Abs(b.X - p.X) < CoordEpsilon;
+                bool sameY = Math.Abs(a.Y - b.Y) < CoordEpsilon && Math.Abs(b.Y - p.Y) < CoordEpsilon;
+                if (!sameX && !sameY) break;
+                result.RemoveAt(result.Count - 1);
+            }
+            result.Add(p);
+        }
+        return result;
+    }
+
+    /// <summary>Проверка трассы для автотеста: ни один отрезок не заходит внутрь карточки.</summary>
+    public static bool CrossesCardInterior(MapDocument doc, MapLink link, IReadOnlyList<Point>? points = null)
+        => FirstCardCrossing(doc, link, points) is not null;
+
+    public static string? FirstCardCrossing(MapDocument doc, MapLink link, IReadOnlyList<Point>? points = null)
+    {
+        var pts = points ?? Route(doc, link);
+        foreach (var n in doc.Nodes)
+        {
+            if (n.Kind == "container" && n.Id != link.From && n.Id != link.To) continue;
+            var r = Bounds(n);
+            for (int i = 0; i + 1 < pts.Count; i++)
+                if (SegmentBlocked(new[] { r }, pts[i], pts[i + 1])) return n.Id + "@" + i + "(" + pts[i].X.ToString("0.#") + "," + pts[i].Y.ToString("0.#") + "->" + pts[i + 1].X.ToString("0.#") + "," + pts[i + 1].Y.ToString("0.#") + ")";
+        }
+        return null;
+    }
+
+    private static List<Point>? RouteAroundCards(MapDocument doc, MapNode source, MapNode target,
+        Point p1, Point p2, (double dx, double dy) v1, (double dx, double dy) v2, double clearance)
+    {
+        // Контейнер — общая рамка для своих карточек, а не препятствие внутри неё.
+        // Его учитываем только когда он сам является началом или концом стрелки.
+        var inflated = new List<Rect>();
+        var otherThanSource = new List<Rect>();
+        var otherThanTarget = new List<Rect>();
+        foreach (var n in doc.Nodes)
+        {
+            if (n.Kind == "container" && n.Id != source.Id && n.Id != target.Id) continue;
+            var r = Inflate(Bounds(n), clearance);
+            inflated.Add(r);
+            if (n.Id != source.Id) otherThanSource.Add(r);
+            if (n.Id != target.Id) otherThanTarget.Add(r);
+        }
+        double stub = clearance + 2;
+        var e1 = new Point(p1.X + v1.dx * stub, p1.Y + v1.dy * stub);
+        var e2 = new Point(p2.X + v2.dx * stub, p2.Y + v2.dy * stub);
+        // Вывод из порта законно проходит через раздвинутую рамку своей карточки,
+        // но не имеет права задеть любую другую.
+        if (SegmentBlocked(otherThanSource, p1, e1) || SegmentBlocked(otherThanTarget, p2, e2)) return null;
+
+        // Достаточные координаты ортогонального лабиринта: линии портов и все стороны
+        // раздвинутых препятствий. Пересечения этих линий образуют свободные коридоры.
+        var xs = new List<double> { e1.X, e2.X };
+        var ys = new List<double> { e1.Y, e2.Y };
+        foreach (var r in inflated)
+        {
+            xs.Add(r.X); xs.Add(r.X + r.Width);
+            ys.Add(r.Y); ys.Add(r.Y + r.Height);
+        }
+        xs = DistinctCoordinates(xs); ys = DistinctCoordinates(ys);
+        int nx = xs.Count, ny = ys.Count, total = nx * ny;
+        int ix1 = NearestCoordinate(xs, e1.X), iy1 = NearestCoordinate(ys, e1.Y);
+        int ix2 = NearestCoordinate(xs, e2.X), iy2 = NearestCoordinate(ys, e2.Y);
+        int start = iy1 * nx + ix1, goal = iy2 * nx + ix2;
+        var best = new double[total, 3];
+        var prevNode = new int[total, 3];
+        var prevDir = new int[total, 3];
+        for (int i = 0; i < total; i++)
+            for (int d = 0; d < 3; d++) { best[i, d] = double.PositiveInfinity; prevNode[i, d] = -1; prevDir[i, d] = -1; }
+        var queue = new PriorityQueue<(int node, int dir), double>();
+        best[start, 0] = 0; queue.Enqueue((start, 0), 0);
+        int goalDir = -1;
+        int[] dx = { -1, 1, 0, 0 }, dy = { 0, 0, -1, 1 };
+        while (queue.TryDequeue(out var state, out double dist))
+        {
+            if (dist > best[state.node, state.dir] + 1e-9) continue;
+            if (state.node == goal) { goalDir = state.dir; break; }
+            int ix = state.node % nx, iy = state.node / nx;
+            for (int k = 0; k < 4; k++)
+            {
+                int x2 = ix + dx[k], y2 = iy + dy[k];
+                if (x2 < 0 || x2 >= nx || y2 < 0 || y2 >= ny) continue;
+                int next = y2 * nx + x2;
+                var a = new Point(xs[ix], ys[iy]); var b = new Point(xs[x2], ys[y2]);
+                if (SegmentBlocked(inflated, a, b)) continue;
+                int dir = k < 2 ? 1 : 2;
+                double step = Math.Abs(b.X - a.X) + Math.Abs(b.Y - a.Y);
+                if (step < CoordEpsilon) continue;
+                double cost = dist + step + (state.dir != 0 && state.dir != dir ? BendPenalty : 0);
+                if (cost + 1e-9 >= best[next, dir]) continue;
+                best[next, dir] = cost; prevNode[next, dir] = state.node; prevDir[next, dir] = state.dir;
+                queue.Enqueue((next, dir), cost);
+            }
+        }
+        if (goalDir < 0) return null;
+        var trail = new List<Point>();
+        int cn = goal, cd = goalDir;
+        while (cn >= 0)
+        {
+            trail.Add(new Point(xs[cn % nx], ys[cn / nx]));
+            int pn = prevNode[cn, cd], pd = prevDir[cn, cd];
+            cn = pn; cd = pd;
+        }
+        trail.Reverse();
+        var all = new List<Point> { p1 };
+        all.AddRange(trail);
+        all.Add(p2);
+        var route = SimplifyRoute(all);
+        // Страховка: результат обязан быть чистым относительно настоящих границ карточек.
+        if (CrossesCardInterior(doc, new MapLink { From = source.Id, To = target.Id }, route)) return null;
+        return route;
     }
 
     public static double DistanceToSegment(Point p, Point a, Point b)
@@ -209,7 +395,10 @@ public static class DiagramRenderer
         var containers = doc.Nodes.Where(n => n.Kind == "container").ToList();
         var rest = doc.Nodes.Where(n => n.Kind != "container").ToList();
         foreach (var n in containers) DrawNode(ctx, n, t, doc);
-        foreach (var link in doc.Links) DrawLink(ctx, doc, link, t, link.Id == selectedLink);
+        // Выбранная стрелка рисуется последней: её подсветка не теряется под соседними линиями.
+        foreach (var link in doc.Links.Where(l => l.Id != selectedLink)) DrawLink(ctx, doc, link, t, false);
+        var selectedConnector = selectedLink is null ? null : doc.Links.FirstOrDefault(l => l.Id == selectedLink);
+        if (selectedConnector is not null) DrawLink(ctx, doc, selectedConnector, t, true);
         foreach (var n in rest) DrawNode(ctx, n, t, doc);
 
         if (selected is not null)
@@ -429,10 +618,30 @@ public static class DiagramRenderer
         };
         if (selected) c = Color.Parse(t.AccentHover);
         var brush = new SolidColorBrush(c);
-        double width = selected ? 3.4 : 2.2;
+        double width = selected ? 4.0 : 2.2;
         var dash = link.Style switch { "dashed" => new DashStyle(new double[] { 6, 4 }, 0), "dotted" => new DashStyle(new double[] { 1.2, 3 }, 0), _ => null };
+        var glowBrush = new SolidColorBrush(Color.FromArgb(105, c.R, c.G, c.B));
+        if (selected)
+        {
+            // Светлая подложка + цветное свечение вокруг всей трассы: выбранная стрелка
+            // читается даже среди нескольких линий того же цвета и при пунктирном стиле.
+            var halo = new Pen(glowBrush, 14, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
+            var casing = new Pen(Solid(t.Panel), 8, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
+            for (int i = 0; i + 1 < pts.Count; i++) ctx.DrawLine(halo, pts[i], pts[i + 1]);
+            for (int i = 0; i + 1 < pts.Count; i++) ctx.DrawLine(casing, pts[i], pts[i + 1]);
+        }
         var pen = new Pen(brush, width, dashStyle: dash, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
         for (int i = 0; i + 1 < pts.Count; i++) ctx.DrawLine(pen, pts[i], pts[i + 1]);
+        if (selected)
+        {
+            // Узлы трассы: начало и каждый изгиб видны как ручки выбранной стрелки.
+            var handlePen = new Pen(Solid(t.AccentHover), 2.4);
+            for (int i = 0; i + 1 < pts.Count; i++)
+            {
+                double radius = i == 0 ? 5.4 : 4.1;
+                ctx.DrawEllipse(Solid(t.Panel), handlePen, pts[i], radius, radius);
+            }
+        }
 
         // Наконечник ориентируется по последнему отрезку и не меняет геометрию середины.
         var e = pts[^1]; var prev = pts[^2];
@@ -440,16 +649,22 @@ public static class DiagramRenderer
         double len = Math.Sqrt(dx * dx + dy * dy);
         if (len > 0.01)
         {
-            double ux = dx / len, uy = dy / len, size = 11;
-            var baseCenter = new Point(e.X - ux * size, e.Y - uy * size);
-            var p1 = new Point(baseCenter.X - uy * size * 0.42, baseCenter.Y + ux * size * 0.42);
-            var p2 = new Point(baseCenter.X + uy * size * 0.42, baseCenter.Y - ux * size * 0.42);
-            var g = new StreamGeometry();
-            using (var gc = g.Open())
+            double ux = dx / len, uy = dy / len, size = selected ? 13 : 11;
+            StreamGeometry Triangle(double sz)
             {
-                gc.BeginFigure(e, true); gc.LineTo(p1); gc.LineTo(p2); gc.EndFigure(true);
+                var baseCenter = new Point(e.X - ux * sz, e.Y - uy * sz);
+                var p1 = new Point(baseCenter.X - uy * sz * 0.42, baseCenter.Y + ux * sz * 0.42);
+                var p2 = new Point(baseCenter.X + uy * sz * 0.42, baseCenter.Y - ux * sz * 0.42);
+                var geometry = new StreamGeometry();
+                using (var gc = geometry.Open())
+                {
+                    gc.BeginFigure(e, true); gc.LineTo(p1); gc.LineTo(p2); gc.EndFigure(true);
+                }
+                return geometry;
             }
-            ctx.DrawGeometry(brush, null, g);
+            if (selected) ctx.DrawGeometry(glowBrush, null, Triangle(size + 6));
+            var g = Triangle(size);
+            ctx.DrawGeometry(brush, selected ? new Pen(Solid(t.Panel), 1.4) : null, g);
         }
         if (!string.IsNullOrWhiteSpace(link.Label))
         {

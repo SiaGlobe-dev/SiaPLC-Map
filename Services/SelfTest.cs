@@ -2,6 +2,7 @@
 using System.Text.Json;
 using SiaGlobe.UI.Kit.Theming;
 using SiaPLC.Map.Models;
+using SiaPLC.Map.Rendering;
 using SiaPLC.Map.ViewModels;
 
 namespace SiaPLC.Map.Services;
@@ -63,6 +64,23 @@ public static class SelfTest
         link.Label = "поток"; link.Style = "dashed"; link.Color = "blue";
         vm.Touch(); vm.EndGesture();
         Ok("arrow_properties");
+
+        // Трасса стрелки обходит карточки: раньше server→b3 проходила сквозь соседнюю b2.
+        var routeDoc = SampleMaps.SiaDeskService();
+        foreach (var probe in new[]
+        {
+            new MapLink { Id = "probe-diagonal", From = "server", To = "b3" },
+            new MapLink { Id = "probe-neighbours", From = "b1", To = "b2" },
+            new MapLink { Id = "probe-container", From = "server", To = "service" },
+            new MapLink { Id = "probe-inside", From = "host", To = "worker" },
+        })
+        {
+            var pts = DiagramRenderer.Route(routeDoc, probe);
+            if (pts.Count < 2 || DiagramRenderer.CrossesCardInterior(routeDoc, probe, pts))
+                throw new Exception("arrow route crosses a card: " + probe.Id + " pts=" + string.Join(";", pts.Select(p => p.X.ToString("0.#") + "," + p.Y.ToString("0.#"))) + " hit=" + DiagramRenderer.FirstCardCrossing(routeDoc, probe, pts));
+        }
+        routeDoc.Links.Add(new MapLink { Id = "probe-diagonal", From = "server", To = "b3", Color = "blue", Style = "dashed" });
+        Ok("arrows_avoid_cards");
 
         // Мультивыделение, выравнивание, дублирование, группа и её разбор.
         vm.SelectMany(new[] { n1.Id, n2.Id });
@@ -194,6 +212,8 @@ public static class SelfTest
         var weatherPath = Path.Combine(directory, "WeatherCommand-luma-1.png");
         ExportService.Export(weatherPath, "png", weather, luma, luma.DisplayName ?? "LUMA-1");
         Ok("export_weather_png");
+        // Визуальный эталон маршрутизации: пунктирная стрелка server→b3 обходит карточки.
+        ExportService.Export(Path.Combine(directory, "arrows-routing-luma-1.png"), "png", routeDoc, luma, luma.DisplayName ?? "LUMA-1");
         var poster = SampleMaps.Blank();
         poster.Width = 2000; poster.Height = 3000;
         string posterSvg = Path.Combine(directory, "poster-2x3m.svg");

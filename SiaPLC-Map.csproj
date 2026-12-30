@@ -6,9 +6,9 @@
     <RootNamespace>SiaPLC.Map</RootNamespace>
     <AssemblyName>SiaPLC-Map</AssemblyName>
     <Product>SiaPLC-Map</Product>
-    <Version>0.1.19</Version>
-    <FileVersion>0.1.19</FileVersion>
-    <AssemblyVersion>0.1.19</AssemblyVersion>
+    <Version>0.1.21</Version>
+    <FileVersion>0.1.21</FileVersion>
+    <AssemblyVersion>0.1.21</AssemblyVersion>
     <Description>SiaPLC-Map — редактор тематических схем без компиляции</Description>
     <FileDescription>SiaPLC-Map — редактор тематических схем</FileDescription>
     <Authors>Elena Me</Authors>
