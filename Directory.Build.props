@@ -1,0 +1,11 @@
+<!-- MIT License · Copyright (c) 2026 Elena Me · SiaPLC-Map (SiaGlobe, SiaPLC) · Source: https://siaplc.ru · MANIFEST-XML-PROJECT -->
+<Project>
+  <PropertyGroup>
+    <!-- Промежуточные файлы .NET не живут в папке программы: только в SiaSync-Build. -->
+    <MapBuildRoot>C:\SiaGlobe-NoArhive\SiaSync-Build\Projects\SiaPLC-Map\</MapBuildRoot>
+    <BaseIntermediateOutputPath>$(MapBuildRoot)obj\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
+    <RestoreOutputPath>$(BaseIntermediateOutputPath)</RestoreOutputPath>
+    <BaseOutputPath>$(MapBuildRoot)bin\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

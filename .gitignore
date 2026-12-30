@@ -1,0 +1,55 @@
+# SiaPLC-Map — source repository.
+# Build output, local machine data and binaries are produced by SiaPublish.
+bin/
+obj/
+publish/
+publish-debug/
+publish-test/
+.publish/
+runtimes/
+TestResults/
+*.pdb
+*.user
+*.suo
+*.cache
+.vs/
+.idea/
+.vscode/
+**/__pycache__/
+*.pyc
+
+# Built binaries, shortcuts and local logs
+*.exe
+*.dll
+*.nupkg
+*.lnk
+api.token
+*.log
+*.bak
+*.tmp
+*.partial
+*.new
+
+# Внутренний контракт сборки SiaGlobe не отдаётся в GitHub.
+build.json
+
+# Локальные настройки и рабочий документ редактора.
+ui.json
+ui.json.bak
+maps/current.map.json
+
+# Документация остаётся локально и в поставке.
+docs/
+**/docs/
+
+# OS/editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# HANDOFF.md — внутренний документ передачи смены.
+HANDOFF.md
+**/HANDOFF.md
+
+# ZIP-архивы в исходниках не храним — только в GitHub Releases и Sia Store.
+*.zip

@@ -1,0 +1,54 @@
+/* MIT License · Copyright (c) 2026 Elena Me · SiaPLC-Map (SiaGlobe, SiaPLC) · Source: https://siaplc.ru · MANIFEST-CODE-MIT */
+using System.Text.Json;
+using SiaPLC.Map.Models;
+
+namespace SiaPLC.Map.Services;
+
+/// <summary>Чтение и запись документа схемы. Только JSON-данные, без сценариев и исполняемых частей.</summary>
+public static class MapStorage
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    public static readonly JsonSerializerOptions Compact = new()
+    {
+        WriteIndented = false, PropertyNameCaseInsensitive = true,
+    };
+
+    public static string Serialize(MapDocument doc) => JsonSerializer.Serialize(doc, Compact);
+    public static MapDocument? Deserialize(string json) => JsonSerializer.Deserialize<MapDocument>(json, Options);
+    public static MapDocument Clone(MapDocument doc) => Deserialize(Serialize(doc))!;
+
+    public static string DefaultMapPath => Path.Combine(AppContext.BaseDirectory, "maps", "current.map.json");
+
+    public static void Save(MapDocument doc, string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("path");
+        string? dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        string temp = path + ".tmp";
+        string json = JsonSerializer.Serialize(doc, Options) + "\n";
+        File.WriteAllText(temp, json, new System.Text.UTF8Encoding(false));
+        File.Move(temp, path, true);
+    }
+
+    public static MapDocument Load(string path)
+    {
+        string json = File.ReadAllText(path);
+        MapDocument? doc = Deserialize(json);
+        if (doc is null) throw new InvalidDataException("empty document");
+        if (doc.Format != "siaglobe/thematic-map/1") throw new InvalidDataException("format: " + doc.Format);
+        doc.Width = Math.Clamp(doc.Width, 300, 8000);
+        doc.Height = Math.Clamp(doc.Height, 200, 8000);
+        doc.Grid = Math.Clamp(doc.Grid, 4, 100);
+        doc.Nodes ??= new();
+        doc.Links ??= new();
+        foreach (var n in doc.Nodes) { n.Children ??= new(); n.Kind = MapKinds.Node.Contains(n.Kind) ? n.Kind : "card"; }
+        return doc;
+    }
+}

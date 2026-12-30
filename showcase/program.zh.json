@@ -1,0 +1,69 @@
+{
+  "schema": "sia.showcase/1",
+  "id": "SiaPLC-Map",
+  "lang": "zh",
+  "title": "SiaPLC-Map — 主题图编辑器",
+  "summary": "无需编译或烧录的本地精美主题图编辑器：卡片、容器、角色、阶段和箭头。四种主题、三种语言，支持保存及 PNG/WebP/SVG/PDF 导出。",
+  "description": [
+    {
+      "title": "没有电气的 FBD",
+      "text": "用于架构、角色、数据流和产品边界的画布。块没有 GPIO 端口或逻辑，也不会生成代码。"
+    },
+    {
+      "title": "主题排版",
+      "text": "卡片、角色、阶段、容器、芯片、徽章、标题和注释。强调色、标题、正文、脚注和字号均可编辑，正文在各主题中自动适应卡片。"
+    },
+    {
+      "title": "主题与导出",
+      "text": "LUMA-1、VECTRA-9、KIBER-7 和 QUBIT-11 改变整个画布。可把整张图（不含网格与选区）导出为 PNG、WebP、SVG 和 PDF。"
+    }
+  ],
+  "features": [
+    {
+      "title": "卡片与容器",
+      "text": "拖动、调整大小、嵌套块、分组、对齐和图层顺序。"
+    },
+    {
+      "title": "灵动的箭头",
+      "text": "自动或手动连接边缘、正交路径、标签、实线/虚线/点线。"
+    },
+    {
+      "title": "无需代码的属性",
+      "text": "检查器编辑标题、正文、脚注、徽章、颜色、连接侧和文档参数。"
+    },
+    {
+      "title": "可靠编辑",
+      "text": "快照撤销/重做、网格吸附、.map.json 保存打开、三种语言与隐私眼睛。"
+    },
+    {
+      "title": "两个示例",
+      "text": "SiaDeskService 主题图和“按命令控制天气”教学流程，可直接修改。"
+    }
+  ],
+  "themes": [
+    {
+      "id": "luma-1",
+      "title": "LUMA-1",
+      "preview": "preview-luma-1.webp",
+      "screen": "screen-luma-1.png"
+    },
+    {
+      "id": "vectra-9",
+      "title": "VECTRA-9",
+      "preview": "preview-vectra-9.webp",
+      "screen": "screen-vectra-9.png"
+    },
+    {
+      "id": "kiber-7",
+      "title": "KIBER-7",
+      "preview": "preview-kiber-7.webp",
+      "screen": "screen-kiber-7.png"
+    },
+    {
+      "id": "qubit-11",
+      "title": "QUBIT-11",
+      "preview": "preview-qubit-11.webp",
+      "screen": "screen-qubit-11.png"
+    }
+  ]
+}

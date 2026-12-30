@@ -1,0 +1,608 @@
+/* MIT License · Copyright (c) 2026 Elena Me · SiaPLC-Map (SiaGlobe, SiaPLC) · Source: https://siaplc.ru · MANIFEST-CODE-MIT */
+using System.Globalization;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using SiaGlobe.UI.Kit;
+using SiaGlobe.UI.Kit.Contracts;
+using SiaGlobe.UI.Kit.Theming;
+using SiaPLC.Map.Models;
+using SiaPLC.Map.Rendering;
+using SiaPLC.Map.Services;
+using SiaPLC.Map.ViewModels;
+
+namespace SiaPLC.Map.Views;
+
+/// <summary>Рабочее место: палитра, инструменты, холст, инспектор свойств и строка состояния.</summary>
+public sealed class EditorView : Grid, IDisposable
+{
+    private readonly SiaUiRuntime _runtime;
+    private readonly MapViewModel _vm;
+    private readonly SiaThemeSpec _theme;
+    private readonly string _themeName;
+    private readonly bool _shown;
+    private readonly DiagramCanvas _canvas;
+    private readonly ScrollViewer _scroll;
+    private readonly ScrollViewer _inspector;
+    private readonly TextBlock _statusText;
+    private readonly TextBlock _countText;
+    private readonly TextBlock _zoomText;
+    private readonly Button _linkButton;
+    private readonly Button _undoButton;
+    private readonly Button _redoButton;
+    private TopLevel? _top;
+    private bool _suppress;
+    private string? _paletteKind;
+    private bool _paletteDown;
+    private bool _paletteDragging;
+    private Point _paletteStart;
+
+    private IBrush B(string hex) => new SolidColorBrush(Color.Parse(hex));
+    private string S(string key) => MapStrings.Instance.Get(key);
+    private string F(string key, params object[] args) => MapStrings.Instance.Format(key, args);
+
+    public EditorView(SiaUiRuntime runtime, MapViewModel vm)
+    {
+        _runtime = runtime; _vm = vm;
+        _theme = SiaThemeRuntime.Resolve(runtime.State.ThemeId);
+        _themeName = _theme.DisplayName ?? _theme.Id;
+        _shown = runtime.GetOptionValue(SiaBuiltInCommands.ShowSensitiveOptionId)?.GetValue<bool>() == true;
+        Background = B(_theme.Bg);
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        // --- Верхняя лента инструментов ---
+        var toolbarRows = new StackPanel { Spacing = 4 };
+        var row1 = new WrapPanel { Orientation = Orientation.Horizontal };
+        var row2 = new WrapPanel { Orientation = Orientation.Horizontal };
+        toolbarRows.Children.Add(row1); toolbarRows.Children.Add(row2);
+        var toolbar = new Border
+        {
+            Background = B(_theme.PanelAlt), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(12, 7), Child = toolbarRows,
+        };
+        AddTool(row1, "cmd.new", _vm.New);
+        AddTool(row1, "cmd.open", () => _vm.OpenCommand.Execute(null));
+        AddTool(row1, "cmd.save", () => _vm.SaveCommand.Execute(null));
+        AddTool(row1, "cmd.save_as", () => _vm.SaveAsCommand.Execute(null));
+        _undoButton = AddTool(row1, "cmd.undo", () => _vm.UndoCommand.Execute(null), "cmd.undo_tip");
+        _redoButton = AddTool(row1, "cmd.redo", () => _vm.RedoCommand.Execute(null), "cmd.redo_tip");
+        _linkButton = AddTool(row1, "cmd.link", () => _vm.LinkCommand.Execute(null), "cmd.link_tip");
+        AddTool(row1, "cmd.group", () => _vm.GroupCommand.Execute(null), "cmd.group_tip");
+        AddTool(row1, "cmd.ungroup", () => _vm.UngroupCommand.Execute(null), "cmd.ungroup_tip");
+        AddTool(row1, "cmd.duplicate", () => _vm.DuplicateCommand.Execute(null), "cmd.duplicate_tip");
+        AddTool(row1, "cmd.delete", () => _vm.DeleteCommand.Execute(null), "cmd.delete_tip");
+        AddTool(row1, "cmd.sample", () => _vm.LoadSampleCommand.Execute(null), "cmd.sample_tip");
+        AddTool(row1, "cmd.sample_weather", () => _vm.LoadWeatherCommand.Execute(null), "cmd.sample_weather_tip");
+
+        AddTool(row2, "cmd.align_left", () => _vm.Align("left"));
+        AddTool(row2, "cmd.align_center", () => _vm.Align("center"));
+        AddTool(row2, "cmd.align_right", () => _vm.Align("right"));
+        AddTool(row2, "cmd.align_top", () => _vm.Align("top"));
+        AddTool(row2, "cmd.align_middle", () => _vm.Align("middle"));
+        AddTool(row2, "cmd.align_bottom", () => _vm.Align("bottom"));
+        AddTool(row2, "cmd.dist_h", () => _vm.Distribute("h"), "cmd.distribute_group");
+        AddTool(row2, "cmd.dist_v", () => _vm.Distribute("v"));
+        AddTool(row2, "cmd.front", () => _vm.FrontCommand.Execute(null), "cmd.front_tip");
+        AddTool(row2, "cmd.back", () => _vm.BackCommand.Execute(null), "cmd.back_tip");
+        AddTool(row2, "cmd.zoom_out", () => _vm.ZoomOutCommand.Execute(null), "cmd.zoom_out_tip");
+        AddTool(row2, "cmd.fit", () => _vm.FitCommand.Execute(null), "cmd.fit_tip");
+        AddTool(row2, "cmd.zoom_in", () => _vm.ZoomInCommand.Execute(null), "cmd.zoom_in_tip");
+        foreach (string fmt in ExportService.Formats)
+            AddTool(row2, "cmd.export_" + fmt, () => _vm.ExportCommand.Execute(fmt), "cmd.export_tip");
+        SetRow(toolbar, 0); Children.Add(toolbar);
+
+        // --- Три рабочие колонки ---
+        var work = new Grid();
+        work.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(215) });
+        work.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        work.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(305) });
+        SetRow(work, 1); Children.Add(work);
+        var palette = BuildPalette();
+        SetColumn(palette, 0); work.Children.Add(palette);
+
+        _canvas = new DiagramCanvas(_vm, _theme, _themeName) { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        _scroll = new ScrollViewer
+        {
+            Content = _canvas, Background = B(_theme.Bg), HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0),
+        };
+        SetColumn(_scroll, 1); work.Children.Add(_scroll);
+        _inspector = new ScrollViewer { Background = B(_theme.Panel), HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        SetColumn(_inspector, 2); work.Children.Add(_inspector);
+
+        // --- Строка состояния ---
+        var statusBar = new Border
+        {
+            Background = B(_theme.PanelAlt), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(14, 6), Child = BuildStatusRow(),
+        };
+        _statusText = (TextBlock)((Grid)statusBar.Child!).Children[0];
+        _countText = (TextBlock)((Grid)statusBar.Child!).Children[1];
+        _zoomText = (TextBlock)((Grid)statusBar.Child!).Children[2];
+        SetRow(statusBar, 2); Children.Add(statusBar);
+
+        _vm.Changed += OnDocumentChanged;
+        _vm.SelectionChanged += RebuildInspector;
+        _vm.StructureChanged += RebuildInspector;
+        _vm.HistoryChanged += UpdateHistory;
+        _vm.LinkModeChanged += UpdateLinkMode;
+        _vm.StatusChanged += UpdateStatus;
+        _vm.RequestOpen += OnRequestOpen;
+        _vm.RequestSaveAs += OnRequestSaveAs;
+        _vm.RequestExport += OnRequestExport;
+        _vm.RequestFit += Fit;
+        RebuildInspector();
+        UpdateStatus();
+        UpdateHistory();
+        UpdateLinkMode();
+    }
+
+    private Grid BuildStatusRow()
+    {
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.Children.Add(new TextBlock { Text = S("status.ready"), Foreground = B(_theme.Text), FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+        var count = new TextBlock { Text = "", Foreground = B(_theme.Muted), FontSize = 12, Margin = new Thickness(18, 0), VerticalAlignment = VerticalAlignment.Center };
+        var zoom = new TextBlock { Text = "", Foreground = B(_theme.Muted), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        SetColumn(count, 1); SetColumn(zoom, 2); g.Children.Add(count); g.Children.Add(zoom);
+        return g;
+    }
+
+    private void AddToParent(Panel parent, Control child) => parent.Children.Add(child);
+
+    private Button AddTool(Panel parent, string key, Action action, string? tipKey = null)
+    {
+        var b = new Button
+        {
+            Content = S(key), Padding = new Thickness(10, 5), Margin = new Thickness(0, 0, 6, 3),
+            Background = B(_theme.Panel), Foreground = B(_theme.Text), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1),
+            FontSize = 13, MinHeight = 30,
+        };
+        if (tipKey is not null) ToolTip.SetTip(b, S(tipKey));
+        b.Click += (_, _) => { try { action(); } catch (Exception ex) { Error(ex); } };
+        parent.Children.Add(b);
+        return b;
+    }
+
+    private Button AddInspectorButton(Panel parent, string key, Action action)
+    {
+        var b = new Button
+        {
+            Content = S(key), Padding = new Thickness(12, 7), Margin = new Thickness(0, 6, 0, 0),
+            Background = B(_theme.PanelAlt), Foreground = B(_theme.Text), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1), FontSize = 13,
+        };
+        b.Click += (_, _) => { try { action(); } catch (Exception ex) { Error(ex); } };
+        parent.Children.Add(b);
+        return b;
+    }
+
+    private ScrollViewer BuildPalette()
+    {
+        var panel = new StackPanel { Margin = new Thickness(14), Spacing = 7 };
+        panel.Children.Add(new TextBlock { Text = S("palette.title"), Foreground = B(_theme.Text), FontSize = 19, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 2) });
+        panel.Children.Add(new TextBlock { Text = S("palette.hint"), Foreground = B(_theme.Muted), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+        foreach (string kind in MapKinds.Node)
+        {
+            var title = new TextBlock { Text = S("kind." + kind), Foreground = B(_theme.Text), FontSize = 14, FontWeight = FontWeight.SemiBold };
+            var tip = new TextBlock { Text = S("kind." + kind + "_tip"), Foreground = B(_theme.Muted), FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+            var stack = new StackPanel(); stack.Children.Add(title); stack.Children.Add(tip);
+            var b = new Button
+            {
+                Content = stack, Tag = kind, Padding = new Thickness(12, 8), Margin = new Thickness(0, 0, 0, 1),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Background = B(_theme.Panel), Foreground = B(_theme.Text), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1),
+            };
+            ToolTip.SetTip(b, S("kind." + kind + "_tip"));
+            b.PointerPressed += (_, e) => OnPalettePointerPressed(kind, e);
+            panel.Children.Add(b);
+        }
+        return new ScrollViewer { Background = B(_theme.Panel), Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    private void OnPalettePointerPressed(string kind, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        _paletteKind = kind; _paletteDown = true; _paletteDragging = false; _paletteStart = e.GetPosition(this);
+    }
+
+    private void OnTopPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_paletteDown || _paletteKind is null) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { _paletteDown = false; return; }
+        var p = e.GetPosition(this);
+        if (Math.Abs(p.X - _paletteStart.X) + Math.Abs(p.Y - _paletteStart.Y) > 7)
+        {
+            _paletteDragging = true;
+            _vm.SetStatusKey("palette.hint");
+        }
+    }
+
+    private void OnTopPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_paletteDown) return;
+        if (_paletteDragging && _paletteKind is not null)
+        {
+            var p = e.GetPosition(_canvas);
+            var size = _canvas.Bounds;
+            if (p.X >= 0 && p.Y >= 0 && p.X <= size.Width && p.Y <= size.Height)
+                AddAt(_paletteKind, p.X / _vm.Zoom, p.Y / _vm.Zoom, true);
+        }
+        _paletteDown = false; _paletteDragging = false;
+        _paletteKind = null;
+    }
+
+    private void AddAt(string kind, double x, double y, bool center)
+    {
+        (double w, double h) = kind switch
+        {
+            "container" => (520d, 330d), "heading" => (500d, 30d), "chip" => (180d, 36d), "badge" => (140d, 34d),
+            "note" => (320d, 70d), "role" => (300d, 150d), "stage" => (260d, 170d), _ => (280d, 150d),
+        };
+        _vm.AddNode(kind, (center ? x - w / 2 : x) + _vm.Document.Width * 0.12 * 0, (center ? y - h / 2 : y));
+        _canvas.Focus();
+        UpdateCounts();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _top = TopLevel.GetTopLevel(this);
+        if (_top is not null)
+        {
+            _top.AddHandler(InputElement.PointerMovedEvent, OnTopPointerMoved, RoutingStrategies.Tunnel, true);
+            _top.AddHandler(InputElement.PointerReleasedEvent, OnTopPointerReleased, RoutingStrategies.Tunnel, true);
+            _top.AddHandler(InputElement.KeyDownEvent, OnTopKeyDown, RoutingStrategies.Tunnel, true);
+        }
+        Dispatcher.UIThread.Post(Fit, DispatcherPriority.Background);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        if (_top is not null)
+        {
+            _top.RemoveHandler(InputElement.PointerMovedEvent, OnTopPointerMoved);
+            _top.RemoveHandler(InputElement.PointerReleasedEvent, OnTopPointerReleased);
+            _top.RemoveHandler(InputElement.KeyDownEvent, OnTopKeyDown);
+            _top = null;
+        }
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void Fit()
+    {
+        double aw = _scroll.Viewport.Width > 10 ? _scroll.Viewport.Width : _scroll.Bounds.Width;
+        double ah = _scroll.Viewport.Height > 10 ? _scroll.Viewport.Height : _scroll.Bounds.Height;
+        if (aw <= 10 || ah <= 10) return;
+        double z = Math.Min((aw - 20) / _vm.Document.Width, (ah - 20) / _vm.Document.Height);
+        _vm.SetZoom(Math.Clamp(z, 0.2, 2.5));
+        _scroll.Offset = new Vector(Math.Max(0, (_vm.Document.Width * _vm.Zoom - aw) / 2), Math.Max(0, (_vm.Document.Height * _vm.Zoom - ah) / 2));
+    }
+
+    private void OnTopKeyDown(object? sender, KeyEventArgs e)
+    {
+        bool textFocus = e.Source is TextBox || e.Source is ComboBox;
+        bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        if (ctrl)
+        {
+            switch (e.Key)
+            {
+                case Key.S: _vm.SaveCommand.Execute(null); e.Handled = true; return;
+                case Key.O: _vm.OpenCommand.Execute(null); e.Handled = true; return;
+            }
+            if (textFocus) return;
+            switch (e.Key)
+            {
+                case Key.Z:
+                    if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) _vm.RedoCommand.Execute(null); else _vm.UndoCommand.Execute(null);
+                    e.Handled = true; break;
+                case Key.Y: _vm.RedoCommand.Execute(null); e.Handled = true; break;
+                case Key.D: _vm.DuplicateCommand.Execute(null); e.Handled = true; break;
+                case Key.G: if (!_vm.LinkMode) _vm.GroupCommand.Execute(null); e.Handled = true; break;
+                case Key.A: if (!_vm.LinkMode) _vm.SelectMany(_vm.Document.Nodes.Select(n => n.Id)); e.Handled = true; break;
+            }
+            return;
+        }
+        if (textFocus) return;
+        if (e.Key is Key.Delete or Key.Back) { _vm.DeleteCommand.Execute(null); e.Handled = true; }
+        else if (e.Key == Key.Escape)
+        {
+            if (_vm.LinkMode) _vm.SetLinkMode(false); else _vm.ClearSelection();
+            e.Handled = true;
+        }
+    }
+
+    private void OnDocumentChanged()
+    {
+        _canvas.Refresh();
+        UpdateCounts();
+        UpdateStatus();
+    }
+
+    private void UpdateCounts()
+    {
+        _countText.Text = F("status.counts", _vm.Document.Nodes.Count, _vm.Document.Links.Count);
+        _zoomText.Text = F("status.zoom", (int)Math.Round(_vm.Zoom * 100));
+    }
+
+    private void UpdateHistory()
+    {
+        _undoButton.IsEnabled = _vm.CanUndo;
+        _redoButton.IsEnabled = _vm.CanRedo;
+        if (_vm.Dirty) _statusText.Text = _shown ? _vm.Status : MaskPath(_vm.Status);
+    }
+
+    private void UpdateLinkMode()
+    {
+        _linkButton.Content = S(_vm.LinkMode ? "cmd.link_on" : "cmd.link");
+        _linkButton.Background = B(_vm.LinkMode ? _theme.Accent : _theme.Panel);
+        _linkButton.Foreground = B(_vm.LinkMode ? _theme.AccentText : _theme.Text);
+        _canvas.InvalidateVisual();
+    }
+
+    private string MaskPath(string text)
+    {
+        if (string.IsNullOrEmpty(text) || _shown) return text;
+        return Regex.Replace(text, @"[A-Za-z]:\\[^\r\n]*", S("status.path_hidden"));
+    }
+
+    private void UpdateStatus()
+    {
+        if (_statusText is null) return;
+        _statusText.Text = MaskPath(_vm.Status);
+        UpdateCounts();
+    }
+
+    private void Error(Exception ex)
+    {
+        Logging.Write("ui error: " + ex);
+        _vm.SetStatusKey("status.error", ex.Message);
+    }
+
+    private TextBlock SectionTitle(string text) => new() { Text = text, Foreground = B(_theme.Text), FontSize = 20, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 3) };
+    private TextBlock Hint(string text) => new() { Text = text, Foreground = B(_theme.Muted), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
+
+    private void RebuildInspector()
+    {
+        if (_inspector is null) return;
+        _suppress = true;
+        try
+        {
+            var panel = new StackPanel { Margin = new Thickness(18, 14, 18, 24), Spacing = 2 };
+            panel.Children.Add(new TextBlock { Text = S("inspector.title"), Foreground = B(_theme.Muted), FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
+            var node = _vm.SingleNode;
+            var link = _vm.SingleLink;
+            if (node is not null) BuildNodeInspector(panel, node);
+            else if (link is not null) BuildLinkInspector(panel, link);
+            else if (_vm.SelectedIds.Count > 1) BuildMultiInspector(panel);
+            else BuildDocumentInspector(panel);
+            _inspector.Content = panel;
+        }
+        catch (Exception ex) { Logging.Write("inspector: " + ex); }
+        finally { _suppress = false; }
+    }
+
+    private void AddField(Panel panel, string labelKey, Control field)
+    {
+        panel.Children.Add(new TextBlock { Text = S(labelKey), Foreground = B(_theme.Muted), FontSize = 11, Margin = new Thickness(0, 8, 0, 3) });
+        panel.Children.Add(field);
+    }
+
+    private TextBox MakeBox(string value, bool multi = false)
+    {
+        return new TextBox
+        {
+            Text = value ?? "", AcceptsReturn = multi, TextWrapping = multi ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            MinHeight = multi ? 74 : 34, MaxHeight = multi ? 160 : double.PositiveInfinity,
+            FontSize = multi ? 13.5 : 14, Padding = new Thickness(8, 5),
+            Background = B(_theme.InputBg), Foreground = B(_theme.Text), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1),
+            CaretBrush = B(_theme.Accent),
+        };
+    }
+
+    private void BindText(TextBox box, Action<string> apply, bool numeric = false)
+    {
+        box.GotFocus += (_, _) => _vm.BeginGesture();
+        box.LostFocus += (_, _) => _vm.EndGesture();
+        box.TextChanged += (_, _) =>
+        {
+            if (_suppress) return;
+            string s = box.Text ?? "";
+            if (numeric)
+            {
+                if (!double.TryParse(s.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return;
+                apply(v.ToString(CultureInfo.InvariantCulture)); _vm.Touch();
+            }
+            else { apply(s); _vm.Touch(); }
+        };
+    }
+
+    private void AddStringField(Panel panel, string labelKey, string value, Action<string> apply, bool multi = false)
+    {
+        var b = MakeBox(value, multi); BindText(b, apply); AddField(panel, labelKey, b);
+    }
+
+    private void AddNumberField(Panel panel, string labelKey, double value, Action<double> apply)
+    {
+        var b = MakeBox(value == 0 ? "0" : value.ToString("0.##", CultureInfo.InvariantCulture));
+        BindText(b, s => apply(double.Parse(s, CultureInfo.InvariantCulture)), true);
+        AddField(panel, labelKey, b);
+    }
+
+    private void AddChoice(Panel panel, string labelKey, string current, string prefix, string[] keys, Action<string> apply)
+    {
+        var cb = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, Background = B(_theme.InputBg), Foreground = B(_theme.Text), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1), FontSize = 13 };
+        ComboBoxItem? selected = null;
+        foreach (string key in keys)
+        {
+            var item = new ComboBoxItem { Content = S(prefix + key), Tag = key, Foreground = B(_theme.Text) };
+            cb.Items.Add(item);
+            if (key == current) selected = item;
+        }
+        cb.SelectedItem = selected ?? (cb.ItemCount > 0 ? cb.Items[0] : null);
+        cb.SelectionChanged += (_, _) =>
+        {
+            if (_suppress || cb.SelectedItem is not ComboBoxItem item || item.Tag is not string key) return;
+            _vm.BeginGesture();
+            try { apply(key); } catch (Exception ex) { Error(ex); }
+            _vm.EndGesture(); _vm.Touch();
+        };
+        AddField(panel, labelKey, cb);
+    }
+
+    private void BuildNodeInspector(StackPanel panel, MapNode n)
+    {
+        panel.Children.Add(SectionTitle(S("kind." + n.Kind)));
+        panel.Children.Add(Hint(n.Id));
+        if (n.Kind != "note" && n.Kind != "badge")
+            AddStringField(panel, "field.title", n.Title, v => n.Title = v, false);
+        if (n.Kind is "card" or "stage" or "role" or "note")
+            AddStringField(panel, "field.body", n.Body, v => n.Body = v, true);
+        if (n.Kind is "card" or "stage" or "role")
+            AddStringField(panel, "field.footer", n.Footer, v => n.Footer = v);
+        if (n.Kind is "container" or "card" or "stage" or "role")
+            AddStringField(panel, "field.badge", n.Badge, v => n.Badge = v);
+        AddChoice(panel, "field.accent", n.Accent, "accent.", MapKinds.Accents, v => n.Accent = v);
+        if (n.Kind is not ("note" or "badge"))
+            AddNumberField(panel, "field.title_size", n.TitleSize, v => n.TitleSize = Math.Clamp(v, 8, 96));
+        if (n.Kind is "card" or "stage" or "role" or "note" or "container")
+            AddNumberField(panel, "field.body_size", n.BodySize, v => n.BodySize = Math.Clamp(v, 8, 72));
+        AddInspectorButton(panel, "cmd.duplicate", () => _vm.DuplicateCommand.Execute(null));
+        AddInspectorButton(panel, "cmd.delete", () => _vm.DeleteCommand.Execute(null));
+    }
+
+    private void BuildLinkInspector(StackPanel panel, MapLink link)
+    {
+        panel.Children.Add(SectionTitle(S("inspector.link")));
+        var from = DiagramRenderer.Find(_vm.Document, link.From); var to = DiagramRenderer.Find(_vm.Document, link.To);
+        panel.Children.Add(Hint((from?.Title ?? link.From) + "  →  " + (to?.Title ?? link.To)));
+        AddStringField(panel, "field.label", link.Label, v => link.Label = v);
+        AddChoice(panel, "field.style", link.Style, "style.", MapKinds.LinkStyles, v => link.Style = v);
+        AddChoice(panel, "field.color", link.Color, "accent.", MapKinds.LinkColors, v => link.Color = v);
+        AddChoice(panel, "field.from_side", link.FromSide, "side.", MapKinds.Sides, v => link.FromSide = v);
+        AddChoice(panel, "field.to_side", link.ToSide, "side.", MapKinds.Sides, v => link.ToSide = v);
+        AddInspectorButton(panel, "cmd.delete", () => _vm.DeleteCommand.Execute(null));
+    }
+
+    private void BuildMultiInspector(StackPanel panel)
+    {
+        panel.Children.Add(SectionTitle(F("inspector.multi", _vm.SelectedIds.Count)));
+        panel.Children.Add(Hint(S("inspector.multi_hint")));
+        AddInspectorButton(panel, "cmd.align_left", () => _vm.Align("left"));
+        AddInspectorButton(panel, "cmd.align_center", () => _vm.Align("center"));
+        AddInspectorButton(panel, "cmd.group", () => _vm.GroupCommand.Execute(null));
+        AddInspectorButton(panel, "cmd.delete", () => _vm.DeleteCommand.Execute(null));
+    }
+
+    private void BuildDocumentInspector(StackPanel panel)
+    {
+        panel.Children.Add(SectionTitle(S("inspector.document")));
+        panel.Children.Add(Hint(S("inspector.empty")));
+        AddStringField(panel, "field.doc_title", _vm.Document.Title, v => _vm.Document.Title = v);
+        AddStringField(panel, "field.doc_subtitle", _vm.Document.Subtitle, v => _vm.Document.Subtitle = v, true);
+        AddStringField(panel, "field.version", _vm.Document.Version, v => _vm.Document.Version = v);
+        AddStringField(panel, "field.top_badge", _vm.Document.TopBadge, v => _vm.Document.TopBadge = v);
+        AddStringField(panel, "field.logo", _vm.Document.Logo, v => _vm.Document.Logo = v);
+        AddStringField(panel, "field.footer_left", _vm.Document.FooterLeft, v => _vm.Document.FooterLeft = v);
+        AddStringField(panel, "field.footer_note", _vm.Document.FooterNote, v => _vm.Document.FooterNote = v, true);
+        AddStringField(panel, "field.footer_right", _vm.Document.FooterRight, v => _vm.Document.FooterRight = v);
+        AddNumberField(panel, "field.width", _vm.Document.Width, v => { _vm.Document.Width = Math.Clamp(v, 300, 8000); });
+        AddNumberField(panel, "field.height", _vm.Document.Height, v => { _vm.Document.Height = Math.Clamp(v, 200, 8000); });
+        AddNumberField(panel, "field.grid", _vm.Document.Grid, v => { _vm.Document.Grid = Math.Clamp((int)Math.Round(v), 4, 100); });
+        var snap = new CheckBox { Content = S("field.snap"), IsChecked = _vm.Document.Snap, Foreground = B(_theme.Text), Margin = new Thickness(0, 8, 0, 0) };
+        snap.IsCheckedChanged += (_, _) =>
+        {
+            if (_suppress) return;
+            _vm.BeginGesture(); _vm.Document.Snap = snap.IsChecked == true; _vm.EndGesture(); _vm.Touch();
+        };
+        panel.Children.Add(snap);
+    }
+
+    // --- Диалоги и экспорт: файловые окна открываются сервисом оболочки, логика — в VM/сервисах. ---
+    private static FilePickerFileType MapType() => new(MapStrings.Instance.Get("dialog.file_type")) { Patterns = new[] { "*.map.json", "*.json" } };
+
+    private async void OnRequestOpen()
+    {
+        try
+        {
+            var top = TopLevel.GetTopLevel(this); if (top is null) return;
+            var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            { Title = S("dialog.open_title"), AllowMultiple = false, FileTypeFilter = new[] { MapType() } });
+            if (files.Count > 0) { _vm.OpenPath(files[0].Path.LocalPath); Fit(); }
+        }
+        catch (Exception ex) { Error(ex); }
+    }
+
+    private async void OnRequestSaveAs()
+    {
+        try
+        {
+            var top = TopLevel.GetTopLevel(this); if (top is null) return;
+            var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = S("dialog.save_title"), SuggestedFileName = S("dialog.default_name"),
+                FileTypeChoices = new[] { MapType() }, DefaultExtension = "json", ShowOverwritePrompt = true,
+            });
+            if (file is not null) _vm.SaveToPath(file.Path.LocalPath);
+        }
+        catch (Exception ex) { Error(ex); }
+    }
+
+    private async void OnRequestExport(string format)
+    {
+        try
+        {
+            format = (format ?? "png").ToLowerInvariant();
+            if (!ExportService.Formats.Contains(format)) { _vm.SetStatusKey("status.unsupported"); return; }
+            var top = TopLevel.GetTopLevel(this); if (top is null) return;
+            string ext = format;
+            var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = F("dialog.export_title", format.ToUpperInvariant()),
+                SuggestedFileName = S("dialog.export_name") + "." + ext,
+                FileTypeChoices = new[] { new FilePickerFileType(format.ToUpperInvariant()) { Patterns = new[] { "*." + ext } } },
+                DefaultExtension = ext, ShowOverwritePrompt = true,
+            });
+            if (file is null) return;
+            string path = file.Path.LocalPath;
+            var spec = SiaThemeRuntime.Resolve(_runtime.State.ThemeId);
+            ExportService.Export(path, format, _vm.Document, spec, spec.DisplayName ?? spec.Id);
+            _vm.SetStatusKey("status.exported", path);
+            Logging.Write("exported " + format + ": " + path);
+        }
+        catch (Exception ex) { Error(ex); }
+    }
+
+    public void Dispose()
+    {
+        _vm.Changed -= OnDocumentChanged;
+        _vm.SelectionChanged -= RebuildInspector;
+        _vm.StructureChanged -= RebuildInspector;
+        _vm.HistoryChanged -= UpdateHistory;
+        _vm.LinkModeChanged -= UpdateLinkMode;
+        _vm.StatusChanged -= UpdateStatus;
+        _vm.RequestOpen -= OnRequestOpen;
+        _vm.RequestSaveAs -= OnRequestSaveAs;
+        _vm.RequestExport -= OnRequestExport;
+        _vm.RequestFit -= Fit;
+        if (_top is not null)
+        {
+            _top.RemoveHandler(InputElement.PointerMovedEvent, OnTopPointerMoved);
+            _top.RemoveHandler(InputElement.PointerReleasedEvent, OnTopPointerReleased);
+            _top.RemoveHandler(InputElement.KeyDownEvent, OnTopKeyDown);
+            _top = null;
+        }
+    }
+}

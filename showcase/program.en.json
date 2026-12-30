@@ -1,0 +1,69 @@
+{
+  "schema": "sia.showcase/1",
+  "id": "SiaPLC-Map",
+  "lang": "en",
+  "title": "SiaPLC-Map — thematic diagram editor",
+  "summary": "A local editor for polished thematic diagrams without compilation or flashing: cards, containers, roles, stages and arrows. Four themes, three languages, saving and PNG/WebP/SVG/PDF export.",
+  "description": [
+    {
+      "title": "FBD without electricity",
+      "text": "A canvas for architecture and roles, data flows and product boundaries. Blocks have no GPIO ports or logic and generate no code."
+    },
+    {
+      "title": "Thematic typography",
+      "text": "Card, role, stage, container, chip, badge, heading and note. Accent, title, text, footer and font sizes are editable; text fits each card in every theme."
+    },
+    {
+      "title": "Themes and export",
+      "text": "LUMA-1, VECTRA-9, KIBER-7 and QUBIT-11 restyle the whole canvas. Export the entire diagram without grid or selection to PNG, WebP, SVG and PDF."
+    }
+  ],
+  "features": [
+    {
+      "title": "Cards and containers",
+      "text": "Drag, resize, nested blocks, groups, alignment and layer order."
+    },
+    {
+      "title": "Living arrows",
+      "text": "Automatic or manual side binding, orthogonal routing, labels, solid/dashed/dotted lines."
+    },
+    {
+      "title": "Properties without code",
+      "text": "The inspector edits titles, texts, footers, badges, colours, sides and document settings."
+    },
+    {
+      "title": "Dependable editing",
+      "text": "Snapshot undo/redo, grid snap, .map.json save/open, three languages and a privacy eye."
+    },
+    {
+      "title": "Two examples",
+      "text": "The SiaDeskService thematic diagram and the Weather by command learning flow are ready to edit."
+    }
+  ],
+  "themes": [
+    {
+      "id": "luma-1",
+      "title": "LUMA-1",
+      "preview": "preview-luma-1.webp",
+      "screen": "screen-luma-1.png"
+    },
+    {
+      "id": "vectra-9",
+      "title": "VECTRA-9",
+      "preview": "preview-vectra-9.webp",
+      "screen": "screen-vectra-9.png"
+    },
+    {
+      "id": "kiber-7",
+      "title": "KIBER-7",
+      "preview": "preview-kiber-7.webp",
+      "screen": "screen-kiber-7.png"
+    },
+    {
+      "id": "qubit-11",
+      "title": "QUBIT-11",
+      "preview": "preview-qubit-11.webp",
+      "screen": "screen-qubit-11.png"
+    }
+  ]
+}

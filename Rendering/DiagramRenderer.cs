@@ -1,0 +1,454 @@
+/* MIT License · Copyright (c) 2026 Elena Me · SiaPLC-Map (SiaGlobe, SiaPLC) · Source: https://siaplc.ru · MANIFEST-CODE-MIT */
+using Avalonia;
+using Avalonia.Media;
+using System.Globalization;
+using SiaGlobe.UI.Kit.Theming;
+using SiaPLC.Map.Models;
+
+namespace SiaPLC.Map.Rendering;
+
+/// <summary>Геометрия стрелок и общий рендер тематической схемы. Ничего не исполняет и не генерирует код.</summary>
+public static class DiagramRenderer
+{
+    public static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
+
+    public static Typeface Face(SiaThemeSpec t, bool bold = false, bool mono = false) =>
+        new(new FontFamily(mono ? t.Monospace : t.UiFont), FontStyle.Normal, bold ? FontWeight.Bold : FontWeight.Normal);
+
+    public static IBrush Solid(string color) => new SolidColorBrush(Color.Parse(color));
+
+    public static Color AccentColor(SiaThemeSpec t, string accent) => accent switch
+    {
+        "blue" => Color.Parse(t.Blue),
+        "green" => Color.Parse(t.Green),
+        "red" => Color.Parse(t.Alarm),
+        "purple" => Mix(Color.Parse(t.Accent), Color.Parse(t.Blue), 0.55),
+        "muted" => Color.Parse(t.Muted),
+        _ => Color.Parse(t.Accent),
+    };
+
+    public static Color Mix(Color a, Color b, double amount)
+    {
+        byte m(byte x, byte y) => (byte)Math.Round(x * (1 - amount) + y * amount);
+        return Color.FromArgb(m(a.A, b.A), m(a.R, b.R), m(a.G, b.G), m(a.B, b.B));
+    }
+
+    public static IBrush Alpha(Color c, byte a) => new SolidColorBrush(Color.FromArgb(a, c.R, c.G, c.B));
+    public static IBrush Alpha(string color, byte a) => Alpha(Color.Parse(color), a);
+    public static Color OnColor(Color background) =>
+        (0.299 * background.R + 0.587 * background.G + 0.114 * background.B) > 155
+            ? Color.Parse("#101820") : Color.Parse("#FFFFFF");
+
+    public static FormattedText Text(string text, Typeface face, double size, IBrush brush) =>
+        new(text ?? "", Culture, FlowDirection.LeftToRight, face, Math.Max(1, size), brush);
+
+    public static double Width(string text, Typeface face, double size)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        return Text(text, face, size, Brushes.Black).Width;
+    }
+
+    public static List<string> Wrap(string? text, Typeface face, double size, double maxWidth)
+    {
+        var lines = new List<string>();
+        foreach (string paragraph in (text ?? "").Replace("\r", "").Split('\n'))
+        {
+            if (paragraph.Length == 0) { lines.Add(""); continue; }
+            string current = "";
+            foreach (string word in paragraph.Split(' '))
+            {
+                string candidate = current.Length == 0 ? word : current + " " + word;
+                if (current.Length > 0 && Width(candidate, face, size) > maxWidth)
+                {
+                    lines.Add(current);
+                    current = word;
+                }
+                else current = candidate;
+            }
+            if (current.Length > 0) lines.Add(current);
+        }
+        return lines.Count == 0 ? new List<string> { "" } : lines;
+    }
+
+    public static void DrawBlockText(DrawingContext ctx, string? text, Typeface face, double size, IBrush brush,
+        double x, double y, double width, double lineFactor = 1.42, double maxHeight = double.PositiveInfinity)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        double step = size * lineFactor;
+        foreach (string line in Wrap(text, face, size, width))
+        {
+            if (y + size * 1.24 > maxHeight + 0.5) break;
+            ctx.DrawText(Text(line, face, size, brush), new Point(x, y));
+            y += step;
+        }
+    }
+
+    /// <summary>Подбирает размер текста, чтобы он целиком поместился в карточку в любой палитре и с любым шрифтом темы.</summary>
+    public static double FitSize(string? text, SiaThemeSpec t, double desired, double width, double available, double lineFactor, bool bold = false)
+    {
+        if (string.IsNullOrEmpty(text) || width <= 4 || available <= 4) return desired;
+        var face = Face(t, bold);
+        for (double size = desired; size >= 10; size -= 0.5)
+        {
+            int count = Wrap(text, face, size, width).Count;
+            if (count * size * lineFactor <= available + 0.5) return size;
+        }
+        return 10;
+    }
+
+    public static Rect Bounds(MapNode n) => new(n.X, n.Y, n.W, n.H);
+    public static Point Center(MapNode n) => new(n.X + n.W / 2, n.Y + n.H / 2);
+    public static MapNode? Find(MapDocument doc, string id) => doc.Nodes.FirstOrDefault(n => n.Id == id);
+
+    public static Point Port(MapNode n, string side)
+    {
+        return side switch
+        {
+            "left" => new Point(n.X, n.Y + n.H / 2),
+            "right" => new Point(n.X + n.W, n.Y + n.H / 2),
+            "top" => new Point(n.X + n.W / 2, n.Y),
+            "bottom" => new Point(n.X + n.W / 2, n.Y + n.H),
+            _ => Center(n),
+        };
+    }
+
+    private static bool IsHorizontal(string side) => side is "left" or "right";
+
+    public static List<Point> Route(MapDocument doc, MapLink link)
+    {
+        var a = Find(doc, link.From);
+        var b = Find(doc, link.To);
+        if (a is null || b is null) return new();
+        string from = link.FromSide, to = link.ToSide;
+        var ac = Center(a); var bc = Center(b);
+        bool autoHorizontal = Math.Abs(bc.X - ac.X) >= Math.Abs(bc.Y - ac.Y);
+        if (from == "auto" && to == "auto")
+        {
+            if (autoHorizontal) { from = bc.X >= ac.X ? "right" : "left"; to = bc.X >= ac.X ? "left" : "right"; }
+            else { from = bc.Y >= ac.Y ? "bottom" : "top"; to = bc.Y >= ac.Y ? "top" : "bottom"; }
+        }
+        else
+        {
+            if (from == "auto") from = autoHorizontal ? (bc.X >= ac.X ? "right" : "left") : (bc.Y >= ac.Y ? "bottom" : "top");
+            if (to == "auto") to = autoHorizontal ? (bc.X >= ac.X ? "left" : "right") : (bc.Y >= ac.Y ? "top" : "bottom");
+        }
+        var p1 = Port(a, from); var p2 = Port(b, to);
+        var points = new List<Point> { p1 };
+        bool h1 = IsHorizontal(from), h2 = IsHorizontal(to);
+        if (h1 && h2)
+        {
+            double mid = (p1.X + p2.X) / 2;
+            if (Math.Abs(p1.Y - p2.Y) > 1)
+            {
+                if (Math.Abs(mid - p1.X) < 2 && Math.Abs(mid - p2.X) < 2) mid = (p1.X + p2.X) / 2;
+                points.Add(new Point(mid, p1.Y)); points.Add(new Point(mid, p2.Y));
+            }
+        }
+        else if (!h1 && !h2)
+        {
+            double mid = (p1.Y + p2.Y) / 2;
+            if (Math.Abs(p1.X - p2.X) > 1)
+            {
+                points.Add(new Point(p1.X, mid)); points.Add(new Point(p2.X, mid));
+            }
+        }
+        else if (h1)
+        {
+            // Сначала горизонтально до координаты X конца, затем вертикально.
+            points.Add(new Point(p2.X, p1.Y));
+        }
+        else
+        {
+            points.Add(new Point(p1.X, p2.Y));
+        }
+        if (points[^1] != p2) points.Add(p2);
+        return points;
+    }
+
+    public static double DistanceToSegment(Point p, Point a, Point b)
+    {
+        double dx = b.X - a.X, dy = b.Y - a.Y;
+        if (dx == 0 && dy == 0) return Math.Sqrt((p.X - a.X) * (p.X - a.X) + (p.Y - a.Y) * (p.Y - a.Y));
+        double t = Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / (dx * dx + dy * dy), 0, 1);
+        double x = a.X + t * dx, y = a.Y + t * dy;
+        return Math.Sqrt((p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y));
+    }
+
+    public static (double distance, string? linkId) HitLink(MapDocument doc, Point p, double tolerance)
+    {
+        double best = tolerance; string? id = null;
+        foreach (var link in doc.Links)
+        {
+            var pts = Route(doc, link);
+            for (int i = 0; i + 1 < pts.Count; i++)
+            {
+                double d = DistanceToSegment(p, pts[i], pts[i + 1]);
+                if (d < best) { best = d; id = link.Id; }
+            }
+        }
+        return (best, id);
+    }
+
+    public static void Draw(DrawingContext ctx, MapDocument doc, SiaThemeSpec t, string themeName,
+        IReadOnlySet<string>? selected = null, string? selectedLink = null, bool grid = false, bool handles = true)
+    {
+        var bounds = new Rect(0, 0, doc.Width, doc.Height);
+        ctx.DrawRectangle(Solid(t.Bg), null, bounds);
+        if (grid && doc.Grid >= 4)
+        {
+            var gpen = new Pen(Alpha(t.Line, 75), 1);
+            for (double x = 0; x <= doc.Width; x += doc.Grid)
+                ctx.DrawLine(gpen, new Point(x, 0), new Point(x, doc.Height));
+            for (double y = 0; y <= doc.Height; y += doc.Grid)
+                ctx.DrawLine(gpen, new Point(0, y), new Point(doc.Width, y));
+        }
+        DrawHeader(ctx, doc, t, themeName);
+        DrawFooter(ctx, doc, t);
+
+        var containers = doc.Nodes.Where(n => n.Kind == "container").ToList();
+        var rest = doc.Nodes.Where(n => n.Kind != "container").ToList();
+        foreach (var n in containers) DrawNode(ctx, n, t, doc);
+        foreach (var link in doc.Links) DrawLink(ctx, doc, link, t, link.Id == selectedLink);
+        foreach (var n in rest) DrawNode(ctx, n, t, doc);
+
+        if (selected is not null)
+        {
+            foreach (var n in doc.Nodes.Where(n => selected.Contains(n.Id)))
+            {
+                var pen = new Pen(Solid(t.AccentHover), 2.4, dashStyle: new DashStyle(new double[] { 6, 4 }, 0));
+                var b0 = Bounds(n);
+                ctx.DrawRectangle(null, pen, new RoundedRect(new Rect(b0.X - 2, b0.Y - 2, b0.Width + 4, b0.Height + 4), n.Kind == "chip" || n.Kind == "badge" ? n.H / 2 + 2 : 10));
+                if (handles)
+                {
+                    var r = new Rect(n.X + n.W - 7, n.Y + n.H - 7, 14, 14);
+                    ctx.DrawRectangle(Solid(t.Panel), new Pen(Solid(t.AccentHover), 2), new RoundedRect(r, 3));
+                }
+            }
+        }
+    }
+
+    private static void DrawHeader(DrawingContext ctx, MapDocument doc, SiaThemeSpec t, string themeName)
+    {
+        double x = 70;
+        var accent = Solid(t.Accent);
+        // Мягкая верхняя акцентная полоса.
+        ctx.DrawRectangle(accent, null, new Rect(0, 0, doc.Width, 3));
+        var logoRect = new Rect(x, 62, 70, 70);
+        ctx.DrawRectangle(Solid(t.Panel), null, new RoundedRect(new Rect(logoRect.X - 2, logoRect.Y - 2, logoRect.Width + 4, logoRect.Height + 4), 20));
+        ctx.DrawRectangle(accent, null, new RoundedRect(logoRect, 18));
+        double logoSize = 30;
+        var logo = Text(doc.Logo, Face(t, true), logoSize, Solid(t.LogoFg));
+        ctx.DrawText(logo, new Point(logoRect.X + (logoRect.Width - logo.Width) / 2, logoRect.Y + (logoRect.Height - logo.Height) / 2));
+        double tx = x + 92;
+        var title = Text(doc.Title, Face(t, true), 46, Solid(t.Text));
+        ctx.DrawText(title, new Point(tx, 50));
+        if (!string.IsNullOrWhiteSpace(doc.Version))
+        {
+            var version = Text(doc.Version, Face(t, true, true), 17, accent);
+            if (tx + title.Width + 22 + version.Width < doc.Width - 400)
+                ctx.DrawText(version, new Point(tx + title.Width + 22, 79));
+        }
+        DrawBlockText(ctx, doc.Subtitle, Face(t), 19, Solid(t.Muted), tx + 2, 112, doc.Width - 530, 1.32, 148);
+
+        double right = doc.Width - 70;
+        if (!string.IsNullOrWhiteSpace(doc.TopBadge))
+        {
+            var badge = Text(doc.TopBadge, Face(t, true), 12, accent);
+            double w = badge.Width + 32, h = 32;
+            var rect = new Rect(right - w, 64, w, h);
+            ctx.DrawRectangle(Alpha(t.Accent, 12), new Pen(Alpha(t.Accent, 150), 1), new RoundedRect(rect, h / 2));
+            ctx.DrawText(badge, new Point(rect.X + 16, rect.Y + (h - badge.Height) / 2));
+        }
+        string themeLabel = themeName.ToUpperInvariant();
+        var themeText = Text(themeLabel, Face(t, true), 13, new SolidColorBrush(OnColor(Color.Parse(t.Accent))));
+        double tw = themeText.Width + 40;
+        var themeRect = new Rect(right - tw, 105, tw, 31);
+        ctx.DrawRectangle(accent, null, new RoundedRect(themeRect, 15.5));
+        ctx.DrawText(themeText, new Point(themeRect.X + 20, themeRect.Y + (themeRect.Height - themeText.Height) / 2));
+    }
+
+    private static void DrawFooter(DrawingContext ctx, MapDocument doc, SiaThemeSpec t)
+    {
+        double lineY = doc.Height - 82;
+        ctx.DrawLine(new Pen(Solid(t.Line), 1.1), new Point(70, lineY), new Point(doc.Width - 70, lineY));
+        double left = 70, right = doc.Width - 70;
+        var footer = Text(doc.FooterLeft, Face(t, true), 13, Solid(t.Text));
+        ctx.DrawText(footer, new Point(left, lineY + 12));
+        if (!string.IsNullOrWhiteSpace(doc.FooterNote))
+            DrawBlockText(ctx, doc.FooterNote, Face(t), 11.5, Solid(t.Muted), left, lineY + 37, doc.Width * 0.61, 1.3, doc.Height - 4);
+        if (!string.IsNullOrWhiteSpace(doc.FooterRight))
+        {
+            var f = Text(doc.FooterRight, Face(t, false, true), 11.5, Solid(t.Muted));
+            ctx.DrawText(f, new Point(Math.Max(doc.Width * 0.62, right - f.Width), lineY + 14));
+        }
+    }
+
+    private static void DrawNode(DrawingContext ctx, MapNode n, SiaThemeSpec t, MapDocument doc)
+    {
+        var rect = Bounds(n);
+        var c = AccentColor(t, n.Accent);
+        var accent = new SolidColorBrush(c);
+        var soft = Alpha(c, t.Id == "vectra-9" || t.Id == "qubit-11" ? (byte)44 : (byte)28);
+        var titleBrush = new SolidColorBrush(n.Accent == "muted" ? Color.Parse(t.Muted) : c);
+        var textBrush = Solid(t.Text);
+        var muted = Solid(t.Muted);
+        switch (n.Kind)
+        {
+            case "container":
+            {
+                ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(24, 0, 0, 0)), null, new RoundedRect(new Rect(n.X, n.Y + 5, n.W, n.H), 22));
+                ctx.DrawRectangle(Alpha(t.Panel, 232), new Pen(Alpha(c, 110), 1.5), new RoundedRect(rect, 20));
+                double size = n.TitleSize > 0 ? n.TitleSize : 32;
+                double tx = n.X + 34, ty = n.Y + 24;
+                ctx.DrawText(Text(n.Title, Face(t, true), size, titleBrush), new Point(tx, ty));
+                if (!string.IsNullOrWhiteSpace(n.Badge))
+                {
+                    var b = Text(n.Badge, Face(t, true), 13, titleBrush);
+                    double bw = b.Width + 34, bh = 34;
+                    var br = new Rect(n.X + n.W - bw - 28, n.Y + 28, bw, bh);
+                    ctx.DrawRectangle(soft, null, new RoundedRect(br, bh / 2));
+                    ctx.DrawText(b, new Point(br.X + 17, br.Y + (bh - b.Height) / 2));
+                }
+                break;
+            }
+            case "chip":
+            {
+                ctx.DrawRectangle(soft, new Pen(Alpha(c, 55), 1), new RoundedRect(rect, n.H / 2));
+                double dot = 4;
+                ctx.DrawEllipse(accent, null, new Point(n.X + 17, n.Y + n.H / 2), dot, dot);
+                double size = n.TitleSize > 0 ? n.TitleSize : 15;
+                var ft = Text(n.Title, Face(t, true), size, titleBrush);
+                ctx.DrawText(ft, new Point(n.X + 29, n.Y + (n.H - ft.Height) / 2));
+                break;
+            }
+            case "badge":
+            {
+                ctx.DrawRectangle(accent, null, new RoundedRect(rect, n.H / 2));
+                double size = n.TitleSize > 0 ? n.TitleSize : 14;
+                var ft = Text(n.Title, Face(t, true), size, new SolidColorBrush(OnColor(c)));
+                ctx.DrawText(ft, new Point(n.X + (n.W - ft.Width) / 2, n.Y + (n.H - ft.Height) / 2));
+                break;
+            }
+            case "heading":
+            {
+                double size = n.TitleSize > 0 ? n.TitleSize : 17;
+                var face = Face(t, true);
+                var ft = Text(n.Title, face, size, titleBrush);
+                ctx.DrawText(ft, new Point(n.X, n.Y + (n.H - ft.Height) / 2));
+                double sx = n.X + ft.Width + 15, sy = n.Y + n.H / 2;
+                if (sx < n.X + n.W - 8)
+                    ctx.DrawLine(new Pen(Alpha(c, 150), 1.4), new Point(sx, sy), new Point(n.X + n.W, sy));
+                break;
+            }
+            case "note":
+            {
+                double size = n.BodySize > 0 ? n.BodySize : 16;
+                size = FitSize(n.Body, t, size, n.W, n.H, 1.38);
+                var brush = n.Accent == "muted" ? muted : textBrush;
+                DrawBlockText(ctx, n.Body.Length > 0 ? n.Body : n.Title, Face(t), size, brush, n.X, n.Y, n.W, 1.38, n.Y + n.H);
+                if (n.Accent != "muted" && string.IsNullOrEmpty(n.Body))
+                    ctx.DrawText(Text(n.Title, Face(t, true), size, titleBrush), new Point(n.X, n.Y));
+                break;
+            }
+            case "role":
+            {
+                DrawShadow(ctx, rect, 16);
+                ctx.DrawRectangle(Solid(t.Panel), new Pen(Solid(t.Line), 1), new RoundedRect(rect, 16));
+                ctx.DrawRectangle(accent, null, new RoundedRect(new Rect(n.X + 16, n.Y + 23, 5, 40), 2.5));
+                double tx = n.X + 35, tw = n.W - 58;
+                double ts = n.TitleSize > 0 ? n.TitleSize : 24;
+                ctx.DrawText(Text(n.Title, Face(t, true), ts, textBrush), new Point(tx, n.Y + 21));
+                double by = n.Y + 21 + ts * 1.52;
+                double limit = n.Y + n.H - (string.IsNullOrWhiteSpace(n.Footer) ? 16 : 36);
+                double bs = n.BodySize > 0 ? n.BodySize : 16;
+                bs = FitSize(n.Body, t, bs, tw, limit - by, 1.43);
+                DrawBlockText(ctx, n.Body, Face(t), bs, textBrush, tx, by, tw, 1.43, limit);
+                if (!string.IsNullOrWhiteSpace(n.Footer))
+                    ctx.DrawText(Text(n.Footer, Face(t, true), 11.5, titleBrush), new Point(tx, n.Y + n.H - 27));
+                break;
+            }
+            case "stage":
+            case "card":
+            default:
+            {
+                DrawShadow(ctx, rect, n.Kind == "stage" ? 15 : 12);
+                ctx.DrawRectangle(Solid(t.Panel), new Pen(Solid(t.Line), 1), new RoundedRect(rect, n.Kind == "stage" ? 15 : 12));
+                double pad = 20;
+                // Верхняя акцентная черта у обычной карточки; у этапа — ещё и мягкая полоса.
+                ctx.DrawRectangle(accent, null, new RoundedRect(new Rect(n.X + pad, n.Y + 17, 36, 5), 2.5));
+                if (n.Kind == "stage") ctx.DrawRectangle(soft, null, new RoundedRect(new Rect(n.X + 1, n.Y + 29, 4, n.H - 56), 2));
+                double ts = n.TitleSize > 0 ? n.TitleSize : (n.Kind == "stage" ? 21 : 19);
+                double tx = n.X + pad, tw = n.W - pad * 2;
+                var titleFace = Face(t, true);
+                double ty = n.Y + 35;
+                ctx.DrawText(Text(n.Title, titleFace, ts, titleBrush), new Point(tx, ty));
+                double bs = n.BodySize > 0 ? n.BodySize : 16;
+                double by = ty + ts * 1.55 + 6;
+                double limit = n.Y + n.H - (string.IsNullOrWhiteSpace(n.Footer) ? 4 : 36);
+                bs = FitSize(n.Body, t, bs, tw, limit - by, 1.44);
+                DrawBlockText(ctx, n.Body, Face(t), bs, textBrush, tx, by, tw, 1.44, limit);
+                if (!string.IsNullOrWhiteSpace(n.Footer))
+                    ctx.DrawText(Text(n.Footer, Face(t, true), 11.5, titleBrush), new Point(tx, n.Y + n.H - 28));
+                break;
+            }
+        }
+    }
+
+    private static void DrawShadow(DrawingContext ctx, Rect rect, double radius)
+    {
+        ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(15, 0, 0, 0)), null, new RoundedRect(new Rect(rect.X + 1, rect.Y + 4, rect.Width, rect.Height), radius));
+        ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(10, 0, 0, 0)), null, new RoundedRect(new Rect(rect.X, rect.Y + 2, rect.Width, rect.Height), radius));
+    }
+
+    private static void DrawLink(DrawingContext ctx, MapDocument doc, MapLink link, SiaThemeSpec t, bool selected)
+    {
+        var pts = Route(doc, link);
+        if (pts.Count < 2) return;
+        Color c = link.Color switch
+        {
+            "blue" => Color.Parse(t.Blue), "green" => Color.Parse(t.Green), "red" => Color.Parse(t.Alarm),
+            "muted" => Color.Parse(t.Muted), _ => Color.Parse(t.Accent)
+        };
+        if (selected) c = Color.Parse(t.AccentHover);
+        var brush = new SolidColorBrush(c);
+        double width = selected ? 3.4 : 2.2;
+        var dash = link.Style switch { "dashed" => new DashStyle(new double[] { 6, 4 }, 0), "dotted" => new DashStyle(new double[] { 1.2, 3 }, 0), _ => null };
+        var pen = new Pen(brush, width, dashStyle: dash, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
+        for (int i = 0; i + 1 < pts.Count; i++) ctx.DrawLine(pen, pts[i], pts[i + 1]);
+
+        // Наконечник ориентируется по последнему отрезку и не меняет геометрию середины.
+        var e = pts[^1]; var prev = pts[^2];
+        double dx = e.X - prev.X, dy = e.Y - prev.Y;
+        double len = Math.Sqrt(dx * dx + dy * dy);
+        if (len > 0.01)
+        {
+            double ux = dx / len, uy = dy / len, size = 11;
+            var baseCenter = new Point(e.X - ux * size, e.Y - uy * size);
+            var p1 = new Point(baseCenter.X - uy * size * 0.42, baseCenter.Y + ux * size * 0.42);
+            var p2 = new Point(baseCenter.X + uy * size * 0.42, baseCenter.Y - ux * size * 0.42);
+            var g = new StreamGeometry();
+            using (var gc = g.Open())
+            {
+                gc.BeginFigure(e, true); gc.LineTo(p1); gc.LineTo(p2); gc.EndFigure(true);
+            }
+            ctx.DrawGeometry(brush, null, g);
+        }
+        if (!string.IsNullOrWhiteSpace(link.Label))
+        {
+            var face = Face(t, true);
+            var ft = Text(link.Label, face, 13, brush);
+            double total = 0;
+            for (int i = 0; i + 1 < pts.Count; i++) total += Math.Sqrt(Math.Pow(pts[i + 1].X - pts[i].X, 2) + Math.Pow(pts[i + 1].Y - pts[i].Y, 2));
+            double want = total / 2, acc = 0; Point mid = pts[0];
+            for (int i = 0; i + 1 < pts.Count; i++)
+            {
+                double d = Math.Sqrt(Math.Pow(pts[i + 1].X - pts[i].X, 2) + Math.Pow(pts[i + 1].Y - pts[i].Y, 2));
+                if (acc + d >= want && d > 0.001) { double k = (want - acc) / d; mid = new Point(pts[i].X + (pts[i + 1].X - pts[i].X) * k, pts[i].Y + (pts[i + 1].Y - pts[i].Y) * k); break; }
+                acc += d;
+            }
+            var r = new Rect(mid.X - ft.Width / 2 - 8, mid.Y - ft.Height / 2 - 4, ft.Width + 16, ft.Height + 8);
+            ctx.DrawRectangle(Solid(t.Panel), new Pen(Alpha(c, 100), 1), new RoundedRect(r, 9));
+            ctx.DrawText(ft, new Point(r.X + 8, r.Y + 4));
+        }
+    }
+}
