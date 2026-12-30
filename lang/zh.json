@@ -110,6 +110,8 @@
     "field.accent": "强调色",
     "field.title_size": "标题字号 (px)",
     "field.body_size": "正文字号 (px)",
+    "field.font_smaller": "字号减小 1 像素",
+    "field.font_larger": "字号增大 1 像素",
     "field.style": "样式",
     "field.color": "颜色",
     "field.from": "起点",

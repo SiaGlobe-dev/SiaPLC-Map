@@ -1,6 +1,7 @@
 /* MIT License · Copyright (c) 2026 Elena Me · SiaPLC-Map (SiaGlobe, SiaPLC) · Source: https://siaplc.ru · MANIFEST-CODE-MIT */
 using System.Text.Json;
 using SiaGlobe.UI.Kit.Theming;
+using SiaPLC.Map.Models;
 using SiaPLC.Map.ViewModels;
 
 namespace SiaPLC.Map.Services;
@@ -152,6 +153,18 @@ public static class SelfTest
         if (!presetReload.Remove(updatedBanner.Id) || new CanvasPresetStore(presetsPath).Saved.Count != 0)
             throw new Exception("canvas preset delete");
         Ok("canvas_preset_save_reload_delete");
+
+        // Кнопки размера шрифта: фактический размер по умолчанию, шаг 1 px и упор в границы.
+        var titleProbe = new MapNode { Kind = "container" };
+        if (FontSizing.EffectiveTitle(titleProbe) != 32 || FontSizing.EffectiveTitle(new MapNode { Kind = "chip" }) != 15
+            || FontSizing.EffectiveTitle(new MapNode { Kind = "heading" }) != 17 || FontSizing.EffectiveTitle(new MapNode { Kind = "card" }) != 19
+            || FontSizing.EffectiveTitle(new MapNode { Kind = "card", TitleSize = 23 }) != 23 || FontSizing.EffectiveBody(titleProbe) != 16)
+            throw new Exception("effective font size defaults");
+        if (FontSizing.StepSize(15, 1, FontSizing.MinSize, FontSizing.TitleMax) != 16 || FontSizing.StepSize(15, -1, FontSizing.MinSize, FontSizing.TitleMax) != 14
+            || FontSizing.StepSize(8, -1, FontSizing.MinSize, FontSizing.TitleMax) != 8 || FontSizing.StepSize(96, 1, FontSizing.MinSize, FontSizing.TitleMax) != 96
+            || FontSizing.StepSize(72, 1, FontSizing.MinSize, FontSizing.BodyMax) != 72)
+            throw new Exception("font size stepper step/bounds");
+        Ok("font_size_stepper_step_bounds");
 
         var doc = SampleMaps.SiaDeskService();
         MapStorage.Save(doc, Path.Combine(directory, "SiaDeskService.map.json"));

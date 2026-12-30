@@ -702,9 +702,62 @@ public sealed class EditorView : Grid, IDisposable
             AddStringField(panel, "field.badge", n.Badge, v => n.Badge = v);
         AddChoice(panel, "field.accent", n.Accent, "accent.", MapKinds.Accents, v => n.Accent = v);
         if (n.Kind is not ("note" or "badge"))
-            AddNumberField(panel, "field.title_size", n.TitleSize, v => n.TitleSize = Math.Clamp(v, 8, 96));
-        if (n.Kind is "card" or "stage" or "role" or "note" or "container")
-            AddNumberField(panel, "field.body_size", n.BodySize, v => n.BodySize = Math.Clamp(v, 8, 72));
+            AddFontSizeStepper(panel, "field.title_size", FontSizing.EffectiveTitle(n), FontSizing.MinSize, FontSizing.TitleMax,
+                v => n.TitleSize = Math.Clamp(v, FontSizing.MinSize, FontSizing.TitleMax));
+        if (n.Kind is "card" or "stage" or "role" or "note")
+            AddFontSizeStepper(panel, "field.body_size", FontSizing.EffectiveBody(n), FontSizing.MinSize, FontSizing.BodyMax,
+                v => n.BodySize = Math.Clamp(v, FontSizing.MinSize, FontSizing.BodyMax));
+    }
+
+    /// <summary>Размер шрифта в свойствах: кнопки − и +, между ними текущее значение в px.</summary>
+    private void AddFontSizeStepper(Panel panel, string labelKey, double value, double min, double max, Action<double> apply)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        AddField(panel, labelKey, row);
+        double current = value;
+        Button MakeButton(string glyph, string tipKey, Action onClick)
+        {
+            var b = new Button
+            {
+                Content = glyph, Width = 36, Height = 34, Padding = new Thickness(0), FontSize = 19, FontWeight = FontWeight.SemiBold,
+                Background = B(_theme.PanelAlt), Foreground = B(_theme.Text), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1),
+                HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            };
+            ToolTip.SetTip(b, S(tipKey));
+            b.Click += (_, _) => { try { onClick(); } catch (Exception ex) { Error(ex); } };
+            row.Children.Add(b);
+            return b;
+        }
+
+        TextBlock? valueText = null;
+        Button? minus = null, plus = null;
+        void Refresh()
+        {
+            if (valueText is not null) valueText.Text = current.ToString("0.##", CultureInfo.InvariantCulture) + " px";
+            if (minus is not null) minus.IsEnabled = current > min + 0.0001;
+            if (plus is not null) plus.IsEnabled = current < max - 0.0001;
+        }
+        void Step(double delta)
+        {
+            double next = FontSizing.StepSize(current, delta, min, max);
+            if (Math.Abs(next - current) < 0.0001) return;
+            _vm.BeginGesture();
+            current = next;
+            apply(current);
+            _vm.EndGesture();
+            _vm.Touch();
+            Refresh();
+        }
+
+        minus = MakeButton("−", "field.font_smaller", () => Step(-FontSizing.Step));
+        valueText = new TextBlock
+        {
+            Text = current.ToString("0.##", CultureInfo.InvariantCulture) + " px", MinWidth = 64, TextAlignment = TextAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, Foreground = B(_theme.Text), FontSize = 14, FontWeight = FontWeight.SemiBold,
+        };
+        row.Children.Add(valueText);
+        plus = MakeButton("+", "field.font_larger", () => Step(FontSizing.Step));
+        Refresh();
     }
 
     private void BuildLinkInspector(StackPanel panel, MapLink link)

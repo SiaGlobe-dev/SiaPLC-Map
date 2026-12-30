@@ -110,6 +110,8 @@
     "field.accent": "Акцент",
     "field.title_size": "Размер заголовка, px",
     "field.body_size": "Размер текста, px",
+    "field.font_smaller": "Уменьшить размер шрифта на 1 px",
+    "field.font_larger": "Увеличить размер шрифта на 1 px",
     "field.style": "Стиль",
     "field.color": "Цвет",
     "field.from": "Начало",

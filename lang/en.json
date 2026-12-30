@@ -110,6 +110,8 @@
     "field.accent": "Accent",
     "field.title_size": "Title size, px",
     "field.body_size": "Text size, px",
+    "field.font_smaller": "Decrease font size by 1 px",
+    "field.font_larger": "Increase font size by 1 px",
     "field.style": "Style",
     "field.color": "Colour",
     "field.from": "Start",
