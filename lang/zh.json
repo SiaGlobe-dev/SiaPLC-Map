@@ -165,7 +165,7 @@
     "status.undo": "已撤销。",
     "status.redo": "已重做。",
     "status.link": "请选择箭头的起点块。",
-    "status.link_target": "已选起点。现在点击终点块。",
+    "status.link_target": "源卡片已用内框标为箭头起点。点击另一个块作为终点。按 Esc 或点击空白处取消。",
     "status.link_done": "已创建箭头。",
     "status.link_same": "需要两个不同的块。",
     "status.delete": "已删除所选。",

@@ -42,8 +42,6 @@ public sealed class EditorView : Grid, IDisposable
     private readonly TextBlock _statusText;
     private readonly TextBlock _countText;
     private readonly TextBlock _zoomText;
-    private readonly Button _linkButton;
-    private readonly SiaIcon _linkIcon;
     private readonly Button _undoButton;
     private readonly Button _redoButton;
     private readonly TextBlock _canvasSizeText;
@@ -82,9 +80,6 @@ public sealed class EditorView : Grid, IDisposable
         AddToolSeparator(row1);
         _undoButton = AddTool(row1, "ICON-044", "cmd.undo_tip", () => _vm.UndoCommand.Execute(null));
         _redoButton = AddTool(row1, "ICON-045", "cmd.redo_tip", () => _vm.RedoCommand.Execute(null));
-        AddToolSeparator(row1);
-        _linkButton = AddTool(row1, "ICON-035", "cmd.link_tip", () => _vm.LinkCommand.Execute(null));
-        _linkIcon = (SiaIcon)_linkButton.Content!;
         AddToolSeparator(row1);
         AddTool(row1, "ICON-020", "cmd.zoom_out_tip", () => _vm.ZoomOutCommand.Execute(null));
         AddTool(row1, "ICON-046", "cmd.fit_tip", () => _vm.FitCommand.Execute(null));
@@ -155,7 +150,6 @@ public sealed class EditorView : Grid, IDisposable
         _vm.SelectionChanged += RebuildInspector;
         _vm.StructureChanged += RebuildInspector;
         _vm.HistoryChanged += UpdateHistory;
-        _vm.LinkModeChanged += UpdateLinkMode;
         _vm.StatusChanged += UpdateStatus;
         _vm.RequestOpen += OnRequestOpen;
         _vm.RequestSaveAs += OnRequestSaveAs;
@@ -164,7 +158,6 @@ public sealed class EditorView : Grid, IDisposable
         RebuildInspector();
         UpdateStatus();
         UpdateHistory();
-        UpdateLinkMode();
     }
 
     private Grid BuildStatusRow()
@@ -560,15 +553,6 @@ public sealed class EditorView : Grid, IDisposable
         if (_vm.Dirty) _statusText.Text = _shown ? _vm.Status : MaskPath(_vm.Status);
     }
 
-    private void UpdateLinkMode()
-    {
-        _linkButton.Background = B(_vm.LinkMode ? _theme.Accent : _theme.Panel);
-        _linkButton.Foreground = B(_vm.LinkMode ? _theme.AccentText : _theme.Text);
-        _linkIcon.ColorKey = _vm.LinkMode ? "FlAccentTextBrush" : "FlTextBrush";
-        ToolTip.SetTip(_linkButton, S(_vm.LinkMode ? "cmd.link_on" : "cmd.link_tip"));
-        _canvas.InvalidateVisual();
-    }
-
     private string MaskPath(string text)
     {
         if (string.IsNullOrEmpty(text) || _shown) return text;
@@ -930,7 +914,6 @@ public sealed class EditorView : Grid, IDisposable
         _vm.SelectionChanged -= RebuildInspector;
         _vm.StructureChanged -= RebuildInspector;
         _vm.HistoryChanged -= UpdateHistory;
-        _vm.LinkModeChanged -= UpdateLinkMode;
         _vm.StatusChanged -= UpdateStatus;
         _vm.RequestOpen -= OnRequestOpen;
         _vm.RequestSaveAs -= OnRequestSaveAs;

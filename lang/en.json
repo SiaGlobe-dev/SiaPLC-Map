@@ -165,7 +165,7 @@
     "status.undo": "Action undone.",
     "status.redo": "Action redone.",
     "status.link": "Pick the source block for the arrow.",
-    "status.link_target": "Source selected. Now click the target block.",
+    "status.link_target": "The source card is outlined for an arrow. Click another block to make it the target. Esc or a click on empty space cancels.",
     "status.link_done": "Arrow created.",
     "status.link_same": "Two different blocks are required.",
     "status.delete": "Selection deleted.",

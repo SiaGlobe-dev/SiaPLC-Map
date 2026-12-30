@@ -48,7 +48,6 @@ public sealed class MapViewModel
     public ICommand SaveAsCommand { get; }
     public ICommand UndoCommand { get; }
     public ICommand RedoCommand { get; }
-    public ICommand LinkCommand { get; }
     public ICommand DeleteCommand { get; }
     public ICommand DuplicateCommand { get; }
     public ICommand GroupCommand { get; }
@@ -72,7 +71,6 @@ public sealed class MapViewModel
         SaveAsCommand = new RelayCommand(() => RequestSaveAs?.Invoke());
         UndoCommand = new RelayCommand(Undo, () => CanUndo);
         RedoCommand = new RelayCommand(Redo, () => CanRedo);
-        LinkCommand = new RelayCommand(() => SetLinkMode(!LinkMode));
         DeleteCommand = new RelayCommand(DeleteSelection);
         DuplicateCommand = new RelayCommand(Duplicate);
         GroupCommand = new RelayCommand(GroupSelection);
@@ -274,6 +272,17 @@ public sealed class MapViewModel
         SetStatusKey(on ? "status.link" : "status.ready"); Changed?.Invoke();
     }
 
+    /// <summary>Двойной клик по исходной карточке: она становится началом будущей стрелки.</summary>
+    public bool BeginLinkFrom(string id)
+    {
+        if (!Document.Nodes.Any(n => n.Id == id)) return false;
+        LinkMode = true; PendingLinkSource = id;
+        LinkModeChanged?.Invoke();
+        SetStatusKey("status.link_target");
+        Changed?.Invoke();
+        return true;
+    }
+
     public void LinkClick(string id)
     {
         if (PendingLinkSource is null)
@@ -290,6 +299,7 @@ public sealed class MapViewModel
         LinkMode = false; LinkModeChanged?.Invoke();
         SelectLink(lid);
         SetStatusKey("status.link_done");
+        Logging.Write("link created: " + from + " -> " + to);
     }
 
     private string UniqueId(string prefix)

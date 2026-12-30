@@ -190,7 +190,8 @@ public static class DiagramRenderer
     }
 
     public static void Draw(DrawingContext ctx, MapDocument doc, SiaThemeSpec t, string themeName,
-        IReadOnlySet<string>? selected = null, string? selectedLink = null, bool grid = false, bool handles = true)
+        IReadOnlySet<string>? selected = null, string? selectedLink = null, bool grid = false, bool handles = true,
+        string? linkSource = null)
     {
         var bounds = new Rect(0, 0, doc.Width, doc.Height);
         ctx.DrawRectangle(Solid(t.Bg), null, bounds);
@@ -223,6 +224,23 @@ public static class DiagramRenderer
                     var r = new Rect(n.X + n.W - 7, n.Y + n.H - 7, 14, 14);
                     ctx.DrawRectangle(Solid(t.Panel), new Pen(Solid(t.AccentHover), 2), new RoundedRect(r, 3));
                 }
+            }
+        }
+
+        // Двойной клик выбрал исходную карточку: внутренний сплошной контур отличает её
+        // от обычного выделения и говорит, что теперь нужно указать другой блок.
+        if (!string.IsNullOrEmpty(linkSource))
+        {
+            var source = doc.Nodes.FirstOrDefault(n => n.Id == linkSource);
+            if (source is not null)
+            {
+                var accent = Color.Parse(t.Accent);
+                var b1 = Bounds(source);
+                double inset = Math.Min(5, Math.Max(2, Math.Min(b1.Width, b1.Height) * 0.12));
+                double radius = source.Kind is "chip" or "badge" ? source.H / 2 : source.Kind == "container" ? 20 : 12;
+                var inner = new Rect(b1.X + inset, b1.Y + inset, Math.Max(0, b1.Width - inset * 2), Math.Max(0, b1.Height - inset * 2));
+                ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(24, accent.R, accent.G, accent.B)),
+                    new Pen(new SolidColorBrush(accent), 2.8), new RoundedRect(inner, Math.Max(2, radius - inset)));
             }
         }
     }

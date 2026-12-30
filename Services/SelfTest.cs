@@ -53,7 +53,10 @@ public static class SelfTest
         var n1 = vm.AddNode("card", 100, 760);
         var n2 = vm.AddNode("role", 500, 760);
         int links = vm.Document.Links.Count;
-        vm.SetLinkMode(true); vm.LinkClick(n1.Id); vm.LinkClick(n2.Id);
+        if (vm.BeginLinkFrom("missing") || vm.LinkMode) throw new Exception("link source guard");
+        vm.BeginLinkFrom(n1.Id);
+        if (!vm.LinkMode || vm.PendingLinkSource != n1.Id) throw new Exception("double-click link source");
+        vm.LinkClick(n2.Id);
         if (vm.Document.Links.Count != links + 1 || vm.LinkMode || vm.SelectedLinkId is null) throw new Exception("link create");
         Ok("arrow_create");
         var link = vm.SingleLink!;

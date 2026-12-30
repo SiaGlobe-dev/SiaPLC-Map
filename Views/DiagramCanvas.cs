@@ -6,6 +6,7 @@ using Avalonia.Media;
 using SiaGlobe.UI.Kit.Theming;
 using SiaPLC.Map.Models;
 using SiaPLC.Map.Rendering;
+using SiaPLC.Map.Services;
 using SiaPLC.Map.ViewModels;
 
 namespace SiaPLC.Map.Views;
@@ -56,7 +57,8 @@ public sealed class DiagramCanvas : Control
     {
         base.Render(context);
         using (context.PushTransform(Matrix.CreateScale(_vm.Zoom, _vm.Zoom)))
-            DiagramRenderer.Draw(context, _vm.Document, _theme, _themeName, _vm.SelectedIds, _vm.SelectedLinkId, true, true);
+            DiagramRenderer.Draw(context, _vm.Document, _theme, _themeName, _vm.SelectedIds, _vm.SelectedLinkId, true, true,
+                _vm.LinkMode ? _vm.PendingLinkSource : null);
         // Рамка листа рисуется после фона документа и не масштабируется: всегда видна на границе.
         var page = new Rect(Bounds.Size);
         context.DrawRectangle(null, new Pen(new SolidColorBrush(Color.Parse(_theme.BorderBlock)), 1.5),
@@ -107,6 +109,7 @@ public sealed class DiagramCanvas : Control
         {
             var hitLink = HitNode(p);
             if (hitLink is not null) _vm.LinkClick(hitLink.Id);
+            else _vm.SetLinkMode(false);
             e.Handled = true;
             return;
         }
@@ -125,6 +128,14 @@ public sealed class DiagramCanvas : Control
         var node = HitNode(p);
         if (node is not null)
         {
+            // Двойной клик по карточке — начало стрелки. Второй клик по другому блоку её завершит.
+            if (e.ClickCount == 2 && e.KeyModifiers == KeyModifiers.None)
+            {
+                _drag = null; _anchorId = null; _origins.Clear();
+                if (_vm.BeginLinkFrom(node.Id)) Logging.Write("link source by double-click: " + node.Id);
+                e.Handled = true;
+                return;
+            }
             bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
             bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
             if (ctrl) _vm.SelectNode(node.Id, true, true);
