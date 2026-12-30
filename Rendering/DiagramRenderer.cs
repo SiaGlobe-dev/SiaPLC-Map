@@ -515,6 +515,63 @@ public static class DiagramRenderer
                     ctx.DrawText(Text(n.Footer, Face(t, true), 11.5, titleBrush), new Point(tx, n.Y + n.H - 27));
                 break;
             }
+            case "arrow":
+            {
+                // Отдельный графический указатель — обычный перетаскиваемый элемент, не связь.
+                double inset = Math.Min(18, n.W * 0.09);
+                double tail = n.X + inset, tip = n.X + n.W - inset;
+                double head = Math.Min(26, Math.Max(12, n.H * 0.38));
+                bool hasTitle = !string.IsNullOrWhiteSpace(n.Title);
+                double cy = hasTitle ? n.Y + n.H * 0.67 : n.Y + n.H / 2;
+                var shaft = new Pen(accent, Math.Max(3, Math.Min(6, n.H * 0.085)), lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
+                ctx.DrawLine(shaft, new Point(tail, cy), new Point(tip - 3, cy));
+                var g = new StreamGeometry();
+                using (var gc = g.Open())
+                {
+                    gc.BeginFigure(new Point(tip, cy), true);
+                    gc.LineTo(new Point(tip - head, cy - head * 0.58));
+                    gc.LineTo(new Point(tip - head, cy + head * 0.58));
+                    gc.EndFigure(true);
+                }
+                ctx.DrawGeometry(accent, null, g);
+                if (hasTitle)
+                {
+                    double size = n.TitleSize > 0 ? n.TitleSize : 15;
+                    var ft = Text(n.Title, Face(t, true), size, titleBrush);
+                    ctx.DrawText(ft, new Point(n.X + (n.W - ft.Width) / 2, n.Y + Math.Max(3, (n.H - head) * 0.16)));
+                }
+                break;
+            }
+            case "fbd-and":
+            case "fbd-or":
+            case "fbd-not":
+            {
+                // Визуальная имитация блока FBD для документации: рамка, выводы и крупная надпись.
+                // Это не исполняемый функциональный блок и не участвует в прошивке.
+                DrawShadow(ctx, rect, 14);
+                ctx.DrawRectangle(soft, new Pen(accent, 2), new RoundedRect(rect, 16));
+                double lead = Math.Min(n.W * 0.23, 42);
+                var pinBrush = new SolidColorBrush(Color.FromArgb(215, c.R, c.G, c.B));
+                var pinPen = new Pen(pinBrush, 2.4, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
+                double in1 = n.Y + n.H * 0.32, in2 = n.Y + n.H * 0.68, outY = n.Y + n.H * 0.5;
+                if (n.Kind != "fbd-not")
+                {
+                    ctx.DrawLine(pinPen, new Point(n.X + 6, in1), new Point(n.X + lead + 3, in1));
+                    ctx.DrawLine(pinPen, new Point(n.X + 6, in2), new Point(n.X + lead + 3, in2));
+                    ctx.DrawEllipse(accent, null, new Point(n.X + lead + 6, in1), 3.2, 3.2);
+                    ctx.DrawEllipse(accent, null, new Point(n.X + lead + 6, in2), 3.2, 3.2);
+                }
+                else ctx.DrawLine(pinPen, new Point(n.X + 6, outY), new Point(n.X + lead + 3, outY));
+                ctx.DrawLine(pinPen, new Point(n.X + n.W - 6, outY), new Point(n.X + n.W - lead - 3, outY));
+                ctx.DrawEllipse(accent, null, new Point(n.X + n.W - lead - 6, outY), 3.2, 3.2);
+                if (n.Kind == "fbd-not")
+                    ctx.DrawEllipse(Solid(t.Panel), new Pen(accent, 2.2), new Point(n.X + n.W - lead - 10, outY), 4.6, 4.6);
+                double ts = n.TitleSize > 0 ? n.TitleSize : 24;
+                var ft = Text(n.Title, Face(t, true), ts, new SolidColorBrush(c));
+                double titleShift = n.Kind == "fbd-not" ? -7 : 0;
+                ctx.DrawText(ft, new Point(n.X + (n.W - ft.Width) / 2 + titleShift, n.Y + (n.H - ft.Height) / 2 - 1));
+                break;
+            }
             case "stage":
             case "card":
             default:

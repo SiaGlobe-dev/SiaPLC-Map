@@ -193,6 +193,11 @@ public static class SelfTest
         var fresh = new MapViewModel();
         if (fresh.Dirty || fresh.FilePath is not null || fresh.Document.Nodes.Count < 6 || fresh.Document.Nodes.Any(n => !MapKinds.Node.Contains(n.Kind)))
             throw new Exception("default editable starter");
+        fresh.SetZoom(fresh.Zoom * 1.1);
+        fresh.SelectNode("starter-title", false, false);
+        if (fresh.Dirty) throw new Exception("view and selection must not mark diagram dirty");
+        fresh.BeginGesture(); fresh.OffsetNode("starter-title", 10, 0); fresh.EndGesture();
+        if (!fresh.Dirty) throw new Exception("real element move must mark diagram dirty");
         int starterNodes = fresh.Document.Nodes.Count;
         if (!fresh.ClearCanvas() || fresh.Document.Nodes.Count != 0 || fresh.Document.Links.Count != 0 || !fresh.Dirty || !fresh.CanUndo)
             throw new Exception("clear canvas");
@@ -200,6 +205,24 @@ public static class SelfTest
         fresh.UndoCommand.Execute(null);
         if (fresh.Document.Nodes.Count != starterNodes) throw new Exception("clear canvas undo");
         Ok("default_cards_clear_undo");
+
+        // Новые элементы палитры — полноценные блоки со своей геометрией и стилем.
+        var elementsVm = new MapViewModel();
+        int beforeElements = elementsVm.Document.Nodes.Count;
+        foreach (var (kind, x, y, w, h) in new[]
+        {
+            (kind: "arrow", x: 70.0, y: 690.0, w: 260.0, h: 64.0),
+            (kind: "fbd-and", x: 360.0, y: 680.0, w: 180.0, h: 120.0),
+            (kind: "fbd-or", x: 580.0, y: 680.0, w: 180.0, h: 120.0),
+            (kind: "fbd-not", x: 790.0, y: 680.0, w: 150.0, h: 120.0),
+        })
+        {
+            var node = elementsVm.AddNode(kind, x, y);
+            if (node.Kind != kind || node.W != w || node.H != h || string.IsNullOrWhiteSpace(node.Title))
+                throw new Exception("palette element geometry: " + kind);
+        }
+        if (elementsVm.Document.Nodes.Count != beforeElements + MapKinds.Elements.Length) throw new Exception("palette elements add");
+        Ok("palette_elements_add");
 
         var doc = SampleMaps.SiaDeskService();
         MapStorage.Save(doc, Path.Combine(directory, "SiaDeskService.map.json"));
@@ -226,6 +249,8 @@ public static class SelfTest
         var weatherPath = Path.Combine(directory, "WeatherCommand-luma-1.png");
         ExportService.Export(weatherPath, "png", weather, luma, luma.DisplayName ?? "LUMA-1");
         Ok("export_weather_png");
+        // Визуальный эталон новых элементов палитры: стрелка-указатель и FBD-имитации.
+        ExportService.Export(Path.Combine(directory, "elements-luma-1.png"), "png", elementsVm.Document, luma, luma.DisplayName ?? "LUMA-1");
         // Визуальный эталон маршрутизации: пунктирная стрелка server→b3 обходит карточки.
         ExportService.Export(Path.Combine(directory, "arrows-routing-luma-1.png"), "png", routeDoc, luma, luma.DisplayName ?? "LUMA-1");
         var poster = SampleMaps.Blank();

@@ -174,6 +174,7 @@ public sealed class DiagramCanvas : Control
         }
         if (_drag is null) return;
         Point p = e.GetPosition(this) / _vm.Zoom;
+        bool changed = false;
         if (_drag == "move" && _anchorId is not null && _origins.TryGetValue(_anchorId, out var anchor))
         {
             double dx = p.X - _start.X, dy = p.Y - _start.Y;
@@ -183,8 +184,9 @@ public sealed class DiagramCanvas : Control
             {
                 var n = _vm.Document.Nodes.FirstOrDefault(x => x.Id == kv.Key);
                 if (n is null) continue;
-                n.X = Math.Clamp(kv.Value.x + snappedX, 0, Math.Max(0, _vm.Document.Width - n.W));
-                n.Y = Math.Clamp(kv.Value.y + snappedY, 0, Math.Max(0, _vm.Document.Height - n.H));
+                double nextX = Math.Clamp(kv.Value.x + snappedX, 0, Math.Max(0, _vm.Document.Width - n.W));
+                double nextY = Math.Clamp(kv.Value.y + snappedY, 0, Math.Max(0, _vm.Document.Height - n.H));
+                if (n.X != nextX || n.Y != nextY) { n.X = nextX; n.Y = nextY; changed = true; }
             }
         }
         else if (_drag == "resize" && _anchorId is not null)
@@ -193,9 +195,12 @@ public sealed class DiagramCanvas : Control
             if (n is null) return;
             double w = p.X - n.X, h = p.Y - n.Y;
             if (_vm.Document.Snap) { w = _vm.SnapValue(w); h = _vm.SnapValue(h); }
+            double oldX = n.X, oldY = n.Y, oldW = n.W, oldH = n.H;
             _vm.ResizeNode(n, n.X, n.Y, w, h);
+            changed = n.X != oldX || n.Y != oldY || n.W != oldW || n.H != oldH;
         }
-        _vm.Touch();
+        // Простое нажатие или дрожание мыши без фактического сдвига не делает схему изменённой.
+        if (changed) _vm.Touch();
         e.Handled = true;
     }
 

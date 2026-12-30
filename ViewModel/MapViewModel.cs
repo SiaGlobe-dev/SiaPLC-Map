@@ -340,6 +340,10 @@ public sealed class MapViewModel
             case "note": n.W = 320; n.H = 70; n.Body = s.Get("palette.default_body"); n.Accent = "muted"; break;
             case "role": n.W = 300; n.H = 150; n.Title = s.Get("palette.default_title"); n.Body = s.Get("palette.default_body"); n.Footer = s.Get("app.mark"); break;
             case "stage": n.W = 260; n.H = 170; n.Title = s.Get("palette.default_title"); n.Body = s.Get("palette.default_body"); n.Footer = s.Get("app.mark"); break;
+            case "arrow": n.W = 260; n.H = 64; n.Title = s.Get("palette.arrow_title"); n.Accent = "blue"; break;
+            case "fbd-and": n.W = 180; n.H = 120; n.Title = s.Get("palette.fbd_and_title"); break;
+            case "fbd-or": n.W = 180; n.H = 120; n.Title = s.Get("palette.fbd_or_title"); n.Accent = "blue"; break;
+            case "fbd-not": n.W = 150; n.H = 120; n.Title = s.Get("palette.fbd_not_title"); n.Accent = "purple"; break;
             default: n.Kind = "card"; n.W = 280; n.H = 150; n.Title = s.Get("palette.default_title"); n.Body = s.Get("palette.default_body"); n.Footer = s.Get("app.mark"); break;
         }
         n.X = Math.Clamp(n.X, 0, Math.Max(0, Document.Width - n.W));

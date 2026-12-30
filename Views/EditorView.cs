@@ -45,7 +45,6 @@ public sealed class EditorView : Grid, IDisposable
     private readonly Button _undoButton;
     private readonly Button _redoButton;
     private readonly Button _clearButton;
-    private readonly TextBlock _dirtyStar;
     private readonly TextBlock _canvasSizeText;
     private readonly TextBox _pathBox;
     private readonly CanvasPresetStore _canvasPresets = new();
@@ -84,13 +83,6 @@ public sealed class EditorView : Grid, IDisposable
         AddToolSeparator(row1);
         _undoButton = AddTool(row1, "ICON-044", "cmd.undo_tip", () => _vm.UndoCommand.Execute(null));
         _redoButton = AddTool(row1, "ICON-045", "cmd.redo_tip", () => _vm.RedoCommand.Execute(null));
-        _dirtyStar = new TextBlock
-        {
-            Text = "★", FontSize = 28, FontWeight = FontWeight.Bold, Foreground = B(_theme.Accent),
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 3, 0), IsVisible = false,
-        };
-        ToolTip.SetTip(_dirtyStar, S("status.dirty_star_tip"));
-        row1.Children.Add(_dirtyStar);
         AddToolSeparator(row1);
         AddTool(row1, "ICON-020", "cmd.zoom_out_tip", () => _vm.ZoomOutCommand.Execute(null));
         AddTool(row1, "ICON-046", "cmd.fit_tip", () => _vm.FitCommand.Execute(null));
@@ -252,7 +244,7 @@ public sealed class EditorView : Grid, IDisposable
         var panel = new StackPanel { Margin = new Thickness(14), Spacing = 7 };
         panel.Children.Add(new TextBlock { Text = S("palette.title"), Foreground = B(_theme.Text), FontSize = 19, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 2) });
         panel.Children.Add(new TextBlock { Text = S("palette.hint"), Foreground = B(_theme.Muted), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
-        foreach (string kind in MapKinds.Node)
+        void AddCard(string kind)
         {
             var title = new TextBlock { Text = S("kind." + kind), Foreground = B(_theme.Text), FontSize = 14, FontWeight = FontWeight.SemiBold };
             var tip = new TextBlock { Text = S("kind." + kind + "_tip"), Foreground = B(_theme.Muted), FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
@@ -269,6 +261,10 @@ public sealed class EditorView : Grid, IDisposable
             AttachPaletteDrag(b, kind);
             panel.Children.Add(b);
         }
+        foreach (string kind in MapKinds.Node.Where(k => !MapKinds.Elements.Contains(k))) AddCard(kind);
+        panel.Children.Add(new TextBlock { Text = S("palette.elements_title"), Foreground = B(_theme.Text), FontSize = 17, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 12, 0, 2) });
+        panel.Children.Add(new TextBlock { Text = S("palette.elements_hint"), Foreground = B(_theme.Muted), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
+        foreach (string kind in MapKinds.Elements) AddCard(kind);
         return new ScrollViewer { Background = B(_theme.Panel), Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
@@ -420,7 +416,9 @@ public sealed class EditorView : Grid, IDisposable
         (double w, double h) = kind switch
         {
             "container" => (520d, 330d), "heading" => (500d, 30d), "chip" => (180d, 36d), "badge" => (140d, 34d),
-            "note" => (320d, 70d), "role" => (300d, 150d), "stage" => (260d, 170d), _ => (280d, 150d),
+            "note" => (320d, 70d), "role" => (300d, 150d), "stage" => (260d, 170d),
+            "arrow" => (260d, 64d), "fbd-and" => (180d, 120d), "fbd-or" => (180d, 120d), "fbd-not" => (150d, 120d),
+            _ => (280d, 150d),
         };
         _vm.AddNode(kind, (center ? x - w / 2 : x) + _vm.Document.Width * 0.12 * 0, (center ? y - h / 2 : y));
         _canvas.Focus();
@@ -574,11 +572,10 @@ public sealed class EditorView : Grid, IDisposable
         UpdateStatus();
     }
 
-    /// <summary>Звезда темы показывает несохранённые правки; пустой холст не предлагает очистку.</summary>
-    private void UpdateDirtyIndicator()
+    /// <summary>Пустой холст не предлагает очистку; индикатор изменений живёт в шапке Kit.</summary>
+    private void UpdateToolState()
     {
-        if (_dirtyStar is null || _clearButton is null) return;
-        _dirtyStar.IsVisible = _vm.Dirty;
+        if (_clearButton is null) return;
         _clearButton.IsEnabled = !_vm.IsCanvasEmpty;
     }
 
@@ -603,7 +600,7 @@ public sealed class EditorView : Grid, IDisposable
     {
         _undoButton.IsEnabled = _vm.CanUndo;
         _redoButton.IsEnabled = _vm.CanRedo;
-        UpdateDirtyIndicator();
+        UpdateToolState();
         if (_vm.Dirty) _statusText.Text = _shown ? _vm.Status : MaskPath(_vm.Status);
     }
 
@@ -618,7 +615,7 @@ public sealed class EditorView : Grid, IDisposable
         if (_statusText is null) return;
         _statusText.Text = MaskPath(_vm.Status);
         UpdateCounts();
-        UpdateDirtyIndicator();
+        UpdateToolState();
         UpdatePathBar();
     }
 

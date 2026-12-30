@@ -49,7 +49,9 @@ public sealed class MapLink
 
 public static class MapKinds
 {
-    public static readonly string[] Node = { "card", "role", "stage", "container", "heading", "note", "chip", "badge" };
+    /// <summary>Готовые графические элементы для схемы: указатель и имитации блоков FBD без исполняемой логики.</summary>
+    public static readonly string[] Elements = { "arrow", "fbd-and", "fbd-or", "fbd-not" };
+    public static readonly string[] Node = { "card", "role", "stage", "container", "heading", "note", "chip", "badge", "arrow", "fbd-and", "fbd-or", "fbd-not" };
     public static readonly string[] Containers = { "container" };
     public static readonly string[] Accents = { "orange", "blue", "green", "red", "purple", "muted" };
     public static readonly string[] LinkColors = { "orange", "blue", "green", "red", "muted" };
