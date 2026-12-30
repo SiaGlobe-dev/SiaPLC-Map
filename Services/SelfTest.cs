@@ -89,7 +89,7 @@ public static class SelfTest
 
         // Чистая математика жестов: колесо вокруг курсора и панорамирование средней кнопкой.
         double zoomedIn = ViewportMath.ZoomByWheel(1.0, 1);
-        if (Math.Abs(zoomedIn - 1.15) > 1e-9 || ViewportMath.ZoomByWheel(2.49, 10) != ViewportMath.MaxZoom || ViewportMath.ZoomByWheel(0.08, -10) != ViewportMath.MinZoom)
+        if (Math.Abs(zoomedIn - ViewportMath.WheelStep) > 1e-9 || ViewportMath.WheelStep > 1.06 + 1e-12 || ViewportMath.ZoomByWheel(2.49, 10) != ViewportMath.MaxZoom || ViewportMath.ZoomByWheel(0.08, -10) != ViewportMath.MinZoom)
             throw new Exception("wheel zoom");
         double anchor = ViewportMath.ZoomAnchorOffset(200, 1.15, 50);
         if (Math.Abs(anchor - 180) > 1e-9) throw new Exception("zoom anchor");

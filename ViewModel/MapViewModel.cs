@@ -80,8 +80,8 @@ public sealed class MapViewModel
         FrontCommand = new RelayCommand(() => Reorder(true));
         BackCommand = new RelayCommand(() => Reorder(false));
         FitCommand = new RelayCommand(() => RequestFit?.Invoke());
-        ZoomInCommand = new RelayCommand(() => SetZoom(Zoom * 1.15));
-        ZoomOutCommand = new RelayCommand(() => SetZoom(Zoom / 1.15));
+        ZoomInCommand = new RelayCommand(() => SetZoom(ViewportMath.ZoomByWheel(Zoom, 1)));
+        ZoomOutCommand = new RelayCommand(() => SetZoom(ViewportMath.ZoomByWheel(Zoom, -1)));
         ExportCommand = new RelayExportCommand(this);
     }
 

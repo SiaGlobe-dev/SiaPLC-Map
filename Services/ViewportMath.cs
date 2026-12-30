@@ -7,9 +7,10 @@ public static class ViewportMath
     /// <summary>Пяти процентов достаточно, чтобы целиком вписать даже плакат 2×3 м в окно редактора.</summary>
     public const double MinZoom = 0.05;
     public const double MaxZoom = 2.5;
-    public const double WheelStep = 1.15;
+    /// <summary>Один щелчок колеса — 6%: плавнее, чем 15%, при этом тачпад с дробным delta ещё точнее.</summary>
+    public const double WheelStep = 1.06;
 
-    /// <summary>Один щелчок колеса меняет масштаб на 15%; дробные значения работают для тачпада.</summary>
+    /// <summary>Один щелчок колеса меняет масштаб на 6%; дробные значения работают для тачпада.</summary>
     public static double ZoomByWheel(double currentZoom, double wheelDelta)
     {
         if (double.IsNaN(wheelDelta) || double.IsInfinity(wheelDelta)) return Math.Clamp(currentZoom, MinZoom, MaxZoom);
