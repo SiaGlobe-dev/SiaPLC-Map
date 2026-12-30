@@ -46,6 +46,7 @@ public static class MapStorage
         doc.Width = Math.Clamp(doc.Width, CanvasFormats.MinWidth, CanvasFormats.MaxSide);
         doc.Height = Math.Clamp(doc.Height, CanvasFormats.MinHeight, CanvasFormats.MaxSide);
         doc.Grid = Math.Clamp(doc.Grid, 4, 100);
+        doc.LinkThickness = LinkThicknessSettings.Normalize(doc.LinkThickness);
         doc.Nodes ??= new();
         doc.Links ??= new();
         foreach (var n in doc.Nodes)
@@ -61,6 +62,7 @@ public static class MapStorage
                 if (n.Title is "AND" or "OR" or "NOT") n.Title = "FBD";
             }
             else n.Kind = MapKinds.Node.Contains(n.Kind) ? n.Kind : "card";
+            if (FbdSettings.IsFbdKind(n.Kind) && n.FbdPinRadius is not null) n.FbdPinRadius = FbdSettings.PinRadius(n);
         }
         return doc;
     }

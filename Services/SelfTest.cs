@@ -225,14 +225,17 @@ public static class SelfTest
         // Универсальный FBD: название, количество выводов, подписи и размеры настраиваются;
         // стрелка привязывается к круглым выводам, а не к середине стороны.
         var fbdNode = elementsVm.Document.Nodes.First(n => n.Kind == "fbd");
-        if (FbdSettings.LeftPins(fbdNode) != 2 || FbdSettings.RightPins(fbdNode) != 1 || FbdSettings.Labels("A\nB").Length != 2 || FbdSettings.LabelAt("A\nB", 1) != "B")
+        if (FbdSettings.LeftPins(fbdNode) != 2 || FbdSettings.RightPins(fbdNode) != 1 || FbdSettings.Labels("A\nB").Length != 2 || FbdSettings.LabelAt("A\nB", 1) != "B"
+            || FbdSettings.PinRadius(fbdNode) != FbdSettings.DefaultPinRadius || FbdSettings.DefaultPinRadius != 10 || FbdSettings.PinRadius(new MapNode { FbdPinRadius = 99 }) != FbdSettings.MaxPinRadius)
             throw new Exception("generic FBD defaults");
-        fbdNode.Title = "МОЙ БЛОК"; fbdNode.W = 300; fbdNode.H = 190;
+        fbdNode.Title = "МОЙ БЛОК"; fbdNode.W = 300; fbdNode.H = 190; fbdNode.FbdPinRadius = 14;
         fbdNode.FbdLeftPins = 3; fbdNode.FbdRightPins = 2; fbdNode.FbdLeftLabels = "A\nB\nC"; fbdNode.FbdRightLabels = "Y\nZ";
         var fbdSecond = elementsVm.AddNode("fbd", 1040, 680);
         fbdSecond.Title = "ВТОРОЙ";
+        if (FbdSettings.PinRadius(fbdNode) != 14 || FbdSettings.PinRadius(fbdSecond) != 10) throw new Exception("per-node pin radius");
         var rightPin = DiagramRenderer.PinPort(fbdNode, "right", 0);
         var leftPin = DiagramRenderer.PinPort(fbdSecond, "left", 1);
+        var leftPinApproach = DiagramRenderer.PinApproach(fbdSecond, "left", 1);
         var pinHit = DiagramRenderer.HitFbdPin(fbdNode, rightPin, 1);
         if (pinHit is null || pinHit.Value.side != "right" || pinHit.Value.index != 0) throw new Exception("FBD pin hit");
         if (!elementsVm.BeginLinkFrom(fbdNode.Id, "right", 0) || elementsVm.PendingLinkSide != "right" || elementsVm.PendingLinkPin != 0)
@@ -241,8 +244,14 @@ public static class SelfTest
         var pinLink = elementsVm.SingleLink ?? throw new Exception("FBD pin link");
         var pinRoute = DiagramRenderer.Route(elementsVm.Document, pinLink);
         if (pinLink.FromPin != 0 || pinLink.ToPin != 1 || pinLink.FromSide != "right" || pinLink.ToSide != "left"
-            || pinRoute.Count < 2 || pinRoute[0] != rightPin || pinRoute[^1] != leftPin)
+            || pinRoute.Count < 2 || pinRoute[0] != rightPin || pinRoute[^1] != leftPinApproach)
             throw new Exception("FBD pin link route");
+        // Наконечник заканчивается снаружи кружка: острый конец не заходит на обводку вывода.
+        if (leftPinApproach.X >= leftPin.X || Math.Abs(leftPin.X - leftPinApproach.X) < FbdSettings.PinTargetOffset(fbdSecond) - 0.001)
+            throw new Exception("FBD pin arrowhead clearance");
+        var rightPinApproach = DiagramRenderer.PinApproach(fbdSecond, "right", 0);
+        if (rightPinApproach.X <= DiagramRenderer.PinPort(fbdSecond, "right", 0).X + FbdSettings.PinTargetOffset(fbdSecond) - 0.001)
+            throw new Exception("FBD right-side pin arrowhead clearance");
         var legacyFbd = SampleMaps.Blank();
         legacyFbd.Nodes.Clear();
         legacyFbd.Nodes.Add(new MapNode { Id = "legacy-fbd", Kind = "fbd-not", Title = "NOT", W = 150, H = 120 });
@@ -252,6 +261,35 @@ public static class SelfTest
         if (migrated.Kind != "fbd" || migrated.Title != "FBD" || FbdSettings.LeftPins(migrated) != 1 || FbdSettings.RightPins(migrated) != 1)
             throw new Exception("legacy FBD migration");
         Ok("fbd_configurable_pin_links");
+
+        // Толщина — свойство конкретного документа: выбор сохраняется в файле и отменяется отдельно от других схем.
+        if (Math.Abs(LinkThicknessSettings.Default - 2.2) > 0.001 || LinkThicknessSettings.Options.Length != 4
+            || LinkThicknessSettings.Normalize(0) != LinkThicknessSettings.Default || LinkThicknessSettings.FromKey("bold") != 3.4
+            || LinkThicknessSettings.KeyFor(4.8) != "heavy" || !(LinkThicknessSettings.ArrowSize(1.4) < LinkThicknessSettings.ArrowSize(4.8)))
+            throw new Exception("link thickness presets");
+        foreach (var option in LinkThicknessSettings.Options)
+        {
+            var independent = SampleMaps.Blank();
+            independent.LinkThickness = option.Width;
+            string independentPath = Path.Combine(directory, "thickness-" + option.Key + ".map.json");
+            MapStorage.Save(independent, independentPath);
+            if (Math.Abs(MapStorage.Load(independentPath).LinkThickness - option.Width) > 0.0001)
+                throw new Exception("link thickness save/load " + option.Key);
+        }
+        var thicknessVm = new MapViewModel();
+        thicknessVm.LoadDemo();
+        if (Math.Abs(thicknessVm.Document.LinkThickness - 3.4) > 0.0001) throw new Exception("demo uses selected bold arrows");
+        thicknessVm.BeginGesture(); thicknessVm.Document.LinkThickness = LinkThicknessSettings.FromKey("thin"); thicknessVm.EndGesture();
+        if (!thicknessVm.Dirty || !thicknessVm.CanUndo) throw new Exception("link thickness change is undoable");
+        thicknessVm.UndoCommand.Execute(null);
+        if (Math.Abs(thicknessVm.Document.LinkThickness - 3.4) > 0.0001) throw new Exception("link thickness undo");
+        thicknessVm.RedoCommand.Execute(null);
+        if (Math.Abs(thicknessVm.Document.LinkThickness - 1.4) > 0.0001) throw new Exception("link thickness redo");
+        string thinPath = Path.Combine(directory, "demo-thin.map.json");
+        MapStorage.Save(thicknessVm.Document, thinPath);
+        if (Math.Abs(MapStorage.Load(thinPath).LinkThickness - 1.4) > 0.0001 || Math.Abs(new MapViewModel().Document.LinkThickness - 2.2) > 0.0001)
+            throw new Exception("link thickness is document-local and persisted");
+        Ok("link_thickness_saved_per_scheme");
 
         // В левой палитре ровно восемь обычных блоков и два элемента «Элементы»:
         // стрелка-указатель и один универсальный FBD. Старых FBD · И/ИЛИ/НЕ в списке нет.
@@ -281,6 +319,7 @@ public static class SelfTest
             throw new Exception("demo weather scenario");
         if (demoFbds.Count != 3 || demoFbds.Any(n => FbdSettings.RightPins(n) != 1) || !demoFbds.Any(n => FbdSettings.LeftPins(n) == 3) || !demoFbds.Any(n => FbdSettings.LeftPins(n) == 4)
             || demoFbds.Select(n => n.Title).OrderBy(t => t).SequenceEqual(new[] { "ЖАРА", "ПОЛИВ", "СУХО" }.OrderBy(t => t)) == false
+            || !demoFbds.Select(n => FbdSettings.PinRadius(n)).SequenceEqual(new[] { 10.0, 12.0, 14.0 })
             || demoFbds.Any(n => string.IsNullOrWhiteSpace(n.FbdLeftLabels) || string.IsNullOrWhiteSpace(n.FbdRightLabels)))
             throw new Exception("demo configurable FBD variety");
         var demoPinLinks = demo.Links.Where(l => l.FromPin is not null || l.ToPin is not null).ToList();
@@ -295,7 +334,14 @@ public static class SelfTest
             var route = DiagramRenderer.Route(demo, demoLink);
             if (route.Count < 2) throw new Exception("demo link route");
             if (demoLink.FromPin is int fp && route[0] != DiagramRenderer.PinPort(from, demoLink.FromSide, fp)) throw new Exception("demo source pin route");
-            if (demoLink.ToPin is int tp && route[^1] != DiagramRenderer.PinPort(to, demoLink.ToSide, tp)) throw new Exception("demo target pin route");
+            if (demoLink.ToPin is int tp && route[^1] != DiagramRenderer.PinApproach(to, demoLink.ToSide, tp)) throw new Exception("demo target pin approach");
+            if (demoLink.ToPin is int tp2)
+            {
+                var pinCenter = DiagramRenderer.PinPort(to, demoLink.ToSide, tp2);
+                double gap = Math.Abs(route[^1].X - pinCenter.X) - FbdSettings.PinOuterRadius(to);
+                if (gap < FbdSettings.PinArrowGap - 0.001 || demoLink.ToSide == "left" && route[^1].X >= pinCenter.X || demoLink.ToSide == "right" && route[^1].X <= pinCenter.X)
+                    throw new Exception("demo target arrowhead stays clear of pin circle");
+            }
         }
         foreach (var container in demo.Nodes.Where(n => n.Kind == "container"))
         {
@@ -315,7 +361,7 @@ public static class SelfTest
         MapStorage.Save(demo, demoPath);
         var demoRoundtrip = MapStorage.Load(demoPath);
         var demoFbdAgain = demoRoundtrip.Nodes.First(n => n.Id == "demo-fbd2");
-        if (demoRoundtrip.Width != 3000 || demoRoundtrip.Height != 2000 || demoFbdAgain.FbdLeftPins != 3 || demoFbdAgain.FbdRightPins != 1
+        if (demoRoundtrip.Width != 3000 || demoRoundtrip.Height != 2000 || demoFbdAgain.FbdLeftPins != 3 || demoFbdAgain.FbdRightPins != 1 || demoFbdAgain.FbdPinRadius != 12 || FbdSettings.PinRadius(demoFbdAgain) != 12
             || demoFbdAgain.FbdLeftLabels != "Влажность\nПорог 40%\nПочва" || demoFbdAgain.Title != "СУХО" || demoFbdAgain.W != 440 || demoFbdAgain.H != 260
             || demoRoundtrip.Links.Count(l => l.FromPin is not null) != 3 || demoRoundtrip.Links.Count(l => l.ToPin is not null) != 5
             || demoRoundtrip.Nodes.Any(n => n.Title is "ДОЖДЬ" or "ГРОЗА" or "РАДУГА") == false)
@@ -352,11 +398,18 @@ public static class SelfTest
         Ok("export_weather_png");
         // Визуальный эталон новых элементов палитры: стрелка-указатель и FBD-имитации.
         ExportService.Export(Path.Combine(directory, "elements-luma-1.png"), "png", elementsVm.Document, luma, luma.DisplayName ?? "LUMA-1");
-        // Визуальный контроль большого стартового демо-холста.
+        // Визуальный контроль большого стартового демо-холста и трёх вариантов толщины стрелок.
         string demoPng = Path.Combine(directory, "demo-example-luma-1.png");
-        ExportService.Export(demoPng, "png", demo, luma, luma.DisplayName ?? "LUMA-1");
+        var demoPreview = SampleMaps.DemoExample();
+        ExportService.Export(demoPng, "png", demoPreview, luma, luma.DisplayName ?? "LUMA-1");
         if (new FileInfo(demoPng).Length < 4096) throw new Exception("demo visual export");
         Ok("export_large_demo_png");
+        foreach (var (key, width) in new[] { ("thin", 1.4), ("heavy", 4.8) })
+        {
+            var thicknessPreview = MapStorage.Clone(demoPreview);
+            thicknessPreview.LinkThickness = width;
+            ExportService.Export(Path.Combine(directory, "thickness-" + key + "-luma-1.png"), "png", thicknessPreview, luma, luma.DisplayName ?? "LUMA-1");
+        }
         // Визуальный эталон маршрутизации: пунктирная стрелка server→b3 обходит карточки.
         ExportService.Export(Path.Combine(directory, "arrows-routing-luma-1.png"), "png", routeDoc, luma, luma.DisplayName ?? "LUMA-1");
         var poster = SampleMaps.Blank();

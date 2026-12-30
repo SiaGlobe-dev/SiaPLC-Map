@@ -13,6 +13,13 @@ public static class FbdSettings
     public const double MinHeight = 80;
     public const double MaxWidth = 1600;
     public const double MaxHeight = 800;
+    /// <summary>Крупные круглые выводы по умолчанию; размер можно задать отдельно у каждого FBD.</summary>
+    public const double DefaultPinRadius = 10;
+    public const double MinPinRadius = 4;
+    public const double MaxPinRadius = 24;
+    public const double PinStroke = 2.4;
+    /// <summary>Свободный промежуток между остриём наконечника и внешним краем кружка, мм схемы.</summary>
+    public const double PinArrowGap = 4.5;
     public static bool IsFbdKind(string kind) => kind is "fbd" or "fbd-and" or "fbd-or" or "fbd-not";
 
     public static int LeftPins(MapNode n)
@@ -23,10 +30,24 @@ public static class FbdSettings
 
     public static int RightPins(MapNode n) => Math.Clamp(n.FbdRightPins ?? DefaultRightPins, 0, MaxPins);
 
+    /// <summary>Радиус кружка вывода этого FBD; старые документы без поля получают крупный размер по умолчанию.</summary>
+    public static double PinRadius(MapNode n)
+    {
+        double radius = n.FbdPinRadius ?? DefaultPinRadius;
+        if (!double.IsFinite(radius)) radius = DefaultPinRadius;
+        return Math.Clamp(radius, MinPinRadius, MaxPinRadius);
+    }
+
+    public static double PinOuterRadius(MapNode n) => PinRadius(n) + PinStroke / 2;
+
+    /// <summary>Расстояние от центра вывода до острия входящего наконечника.</summary>
+    public static double PinTargetOffset(MapNode n) => PinOuterRadius(n) + PinArrowGap;
+
     /// <summary>Координата Y вывода: выводы равномерно распределены сверху вниз внутри карточки.</summary>
     public static double PinY(MapNode n, int index, int count)
     {
-        double padY = Math.Min(22, Math.Max(9, n.H * 0.15));
+        double normal = Math.Min(22, Math.Max(9, n.H * 0.15));
+        double padY = Math.Min(n.H / 2, Math.Max(normal, PinRadius(n) + 2));
         return count <= 1 ? n.Y + n.H / 2 : n.Y + padY + (n.H - padY * 2) * index / (count - 1);
     }
 

@@ -122,12 +122,24 @@ public static class DiagramRenderer
         return new Point(side == "left" ? n.X : n.X + n.W, FbdSettings.PinY(n, Math.Clamp(index, 0, count - 1), count));
     }
 
+    /// <summary>
+    /// Точка острия входящей стрелки: снаружи кружка, с зазором до его внешнего края.
+    /// Номер вывода и привязка остаются прежними — смещается только кончик наконечника.
+    /// </summary>
+    public static Point PinApproach(MapNode n, string side, int index)
+    {
+        var center = PinPort(n, side, index);
+        if (!FbdSettings.IsFbdKind(n.Kind) || side is not ("left" or "right")) return center;
+        double dx = FbdSettings.PinTargetOffset(n);
+        return new Point(side == "left" ? center.X - dx : center.X + dx, center.Y);
+    }
+
     /// <summary>Ближайший круглый вывод FBD в пределах радиуса попадания; координаты — в единицах документа.</summary>
     public static (string side, int index)? HitFbdPin(MapNode n, Point p, double tolerance)
     {
         if (!FbdSettings.IsFbdKind(n.Kind)) return null;
         (string side, int index)? best = null;
-        double bestDistance = tolerance;
+        double bestDistance = Math.Max(tolerance, FbdSettings.PinRadius(n) + 2);
         for (int i = 0; i < FbdSettings.LeftPins(n); i++)
         {
             var pt = PinPort(n, "left", i);
@@ -164,7 +176,7 @@ public static class DiagramRenderer
             if (to == "auto") to = autoHorizontal ? (bc.X >= ac.X ? "left" : "right") : (bc.Y >= ac.Y ? "top" : "bottom");
         }
         var p1 = link.FromPin is int fp && FbdSettings.IsFbdKind(a.Kind) ? PinPort(a, from, fp) : Port(a, from);
-        var p2 = link.ToPin is int tp && FbdSettings.IsFbdKind(b.Kind) ? PinPort(b, to, tp) : Port(b, to);
+        var p2 = link.ToPin is int tp && FbdSettings.IsFbdKind(b.Kind) ? PinApproach(b, to, tp) : Port(b, to);
         var direct = SimpleRoute(p1, p2, from, to);
         var v1 = Outward(from); var v2 = Outward(to);
         // Сначала пробуем обойти карточки с комфортным зазором; в тесной раскладке
@@ -623,7 +635,8 @@ public static class DiagramRenderer
         DrawShadow(ctx, rect, 14);
         ctx.DrawRectangle(soft, new Pen(accent, 2), new RoundedRect(rect, 16));
         double lead = Math.Min(Math.Max(24, n.W * 0.2), 44);
-        var pinPen = new Pen(pinBrush, 2.4, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
+        var pinPen = new Pen(pinBrush, FbdSettings.PinStroke, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
+        double pinRadius = FbdSettings.PinRadius(n);
         int leftCount = FbdSettings.LeftPins(n), rightCount = FbdSettings.RightPins(n);
 
         void DrawPins(int count, string? labels, bool left)
@@ -636,7 +649,7 @@ public static class DiagramRenderer
                 double endX = left ? n.X + lead : n.X + n.W - lead;
                 ctx.DrawLine(pinPen, new Point(edgeX, y), new Point(endX, y));
                 // Контактная площадка как у порта FBD: крупный пустой кружок на кромке блока.
-                ctx.DrawEllipse(Solid(t.Bg), new Pen(accent, 2.2), new Point(edgeX, y), 6, 6);
+                ctx.DrawEllipse(Solid(t.Bg), new Pen(accent, FbdSettings.PinStroke), new Point(edgeX, y), pinRadius, pinRadius);
                 string caption = FbdSettings.LabelAt(labels, i);
                 if (string.IsNullOrWhiteSpace(caption)) continue;
                 var ft = Text(caption, Face(t, true), 12, new SolidColorBrush(c));
@@ -672,15 +685,16 @@ public static class DiagramRenderer
         };
         if (selected) c = Color.Parse(t.AccentHover);
         var brush = new SolidColorBrush(c);
-        double width = selected ? 4.0 : 2.2;
+        double baseWidth = LinkThicknessSettings.Normalize(doc.LinkThickness);
+        double width = selected ? LinkThicknessSettings.SelectedWidth(baseWidth) : baseWidth;
         var dash = link.Style switch { "dashed" => new DashStyle(new double[] { 6, 4 }, 0), "dotted" => new DashStyle(new double[] { 1.2, 3 }, 0), _ => null };
         var glowBrush = new SolidColorBrush(Color.FromArgb(105, c.R, c.G, c.B));
         if (selected)
         {
             // Светлая подложка + цветное свечение вокруг всей трассы: выбранная стрелка
             // читается даже среди нескольких линий того же цвета и при пунктирном стиле.
-            var halo = new Pen(glowBrush, 14, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
-            var casing = new Pen(Solid(t.Panel), 8, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
+            var halo = new Pen(glowBrush, width + 10, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
+            var casing = new Pen(Solid(t.Panel), width + 4, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
             for (int i = 0; i + 1 < pts.Count; i++) ctx.DrawLine(halo, pts[i], pts[i + 1]);
             for (int i = 0; i + 1 < pts.Count; i++) ctx.DrawLine(casing, pts[i], pts[i + 1]);
         }
@@ -689,10 +703,10 @@ public static class DiagramRenderer
         if (selected)
         {
             // Узлы трассы: начало и каждый изгиб видны как ручки выбранной стрелки.
-            var handlePen = new Pen(Solid(t.AccentHover), 2.4);
+            var handlePen = new Pen(Solid(t.AccentHover), Math.Max(2.4, width * 0.55));
             for (int i = 0; i + 1 < pts.Count; i++)
             {
-                double radius = i == 0 ? 5.4 : 4.1;
+                double radius = (i == 0 ? 5.4 : 4.1) + Math.Max(0, width - 4.2) * 0.55;
                 ctx.DrawEllipse(Solid(t.Panel), handlePen, pts[i], radius, radius);
             }
         }
@@ -703,7 +717,7 @@ public static class DiagramRenderer
         double len = Math.Sqrt(dx * dx + dy * dy);
         if (len > 0.01)
         {
-            double ux = dx / len, uy = dy / len, size = selected ? 13 : 11;
+            double ux = dx / len, uy = dy / len, size = LinkThicknessSettings.ArrowSize(baseWidth) + (selected ? 2 : 0);
             StreamGeometry Triangle(double sz)
             {
                 var baseCenter = new Point(e.X - ux * sz, e.Y - uy * sz);

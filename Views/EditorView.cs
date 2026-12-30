@@ -712,11 +712,55 @@ public sealed class EditorView : Grid, IDisposable
         var b = MakeBox(value, multi); BindText(b, apply); AddField(panel, labelKey, b);
     }
 
-    private void AddNumberField(Panel panel, string labelKey, double value, Action<double> apply)
+    /// <summary>Числовое свойство с единым стандартом: кнопки − и + вокруг текущего значения.</summary>
+    private void AddNumberStepper(Panel panel, string labelKey, double value, double min, double max, double step, string suffix, Action<double> apply)
     {
-        var b = MakeBox(value == 0 ? "0" : value.ToString("0.##", CultureInfo.InvariantCulture));
-        BindText(b, s => apply(double.Parse(s, CultureInfo.InvariantCulture)), true);
-        AddField(panel, labelKey, b);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        AddField(panel, labelKey, row);
+        double current = Math.Clamp(value, min, max);
+        Button MakeButton(string glyph, string tipKey, Action onClick)
+        {
+            var b = new Button
+            {
+                Content = glyph, Width = 36, Height = 34, Padding = new Thickness(0), FontSize = 19, FontWeight = FontWeight.SemiBold,
+                Background = B(_theme.PanelAlt), Foreground = B(_theme.Text), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1),
+                HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            };
+            ToolTip.SetTip(b, S(tipKey));
+            b.Click += (_, _) => { try { onClick(); } catch (Exception ex) { Error(ex); } };
+            row.Children.Add(b);
+            return b;
+        }
+
+        TextBlock? valueText = null;
+        Button? minus = null, plus = null;
+        void Refresh()
+        {
+            if (valueText is not null) valueText.Text = current.ToString("0.##", CultureInfo.InvariantCulture) + suffix;
+            if (minus is not null) minus.IsEnabled = current > min + 0.0001;
+            if (plus is not null) plus.IsEnabled = current < max - 0.0001;
+        }
+        void Step(double delta)
+        {
+            double next = Math.Clamp(current + delta, min, max);
+            if (Math.Abs(next - current) < 0.0001) return;
+            _vm.BeginGesture();
+            current = next;
+            apply(current);
+            _vm.EndGesture();
+            _vm.Touch();
+            Refresh();
+        }
+
+        minus = MakeButton("−", "field.number_smaller", () => Step(-step));
+        valueText = new TextBlock
+        {
+            Text = current.ToString("0.##", CultureInfo.InvariantCulture) + suffix, MinWidth = 82, TextAlignment = TextAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, Foreground = B(_theme.Text), FontSize = 14, FontWeight = FontWeight.SemiBold,
+        };
+        row.Children.Add(valueText);
+        plus = MakeButton("+", "field.number_larger", () => Step(step));
+        Refresh();
     }
 
     private void AddChoice(Panel panel, string labelKey, string current, string prefix, string[] keys, Action<string> apply)
@@ -781,12 +825,13 @@ public sealed class EditorView : Grid, IDisposable
     {
         panel.Children.Add(new TextBlock { Text = S("inspector.fbd"), Foreground = B(_theme.Text), FontSize = 13, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
         panel.Children.Add(Hint(S("inspector.fbd_hint")));
-        AddNumberField(panel, "field.fbd_left_pins", FbdSettings.LeftPins(n), v => n.FbdLeftPins = (int)Math.Clamp(Math.Round(v), 0, FbdSettings.MaxPins));
-        AddNumberField(panel, "field.fbd_right_pins", FbdSettings.RightPins(n), v => n.FbdRightPins = (int)Math.Clamp(Math.Round(v), 0, FbdSettings.MaxPins));
+        AddNumberStepper(panel, "field.fbd_left_pins", FbdSettings.LeftPins(n), 0, FbdSettings.MaxPins, 1, "", v => n.FbdLeftPins = (int)Math.Round(v));
+        AddNumberStepper(panel, "field.fbd_right_pins", FbdSettings.RightPins(n), 0, FbdSettings.MaxPins, 1, "", v => n.FbdRightPins = (int)Math.Round(v));
+        AddNumberStepper(panel, "field.fbd_pin_radius", FbdSettings.PinRadius(n), FbdSettings.MinPinRadius, FbdSettings.MaxPinRadius, 1, " мм", v => n.FbdPinRadius = Math.Round(v));
         AddStringField(panel, "field.fbd_left_labels", n.FbdLeftLabels ?? "", v => n.FbdLeftLabels = v, true);
         AddStringField(panel, "field.fbd_right_labels", n.FbdRightLabels ?? "", v => n.FbdRightLabels = v, true);
-        AddNumberField(panel, "field.block_width", n.W, v => { double w = Math.Clamp(Math.Round(v), FbdSettings.MinWidth, FbdSettings.MaxWidth); _vm.ResizeNode(n, n.X, n.Y, w, n.H); });
-        AddNumberField(panel, "field.block_height", n.H, v => { double h = Math.Clamp(Math.Round(v), FbdSettings.MinHeight, FbdSettings.MaxHeight); _vm.ResizeNode(n, n.X, n.Y, n.W, h); });
+        AddNumberStepper(panel, "field.block_width", n.W, FbdSettings.MinWidth, FbdSettings.MaxWidth, 10, " мм", v => _vm.ResizeNode(n, n.X, n.Y, v, n.H));
+        AddNumberStepper(panel, "field.block_height", n.H, FbdSettings.MinHeight, FbdSettings.MaxHeight, 10, " мм", v => _vm.ResizeNode(n, n.X, n.Y, n.W, v));
     }
 
     /// <summary>Размер шрифта в свойствах: кнопки − и +, между ними текущее значение в px.</summary>
@@ -851,6 +896,8 @@ public sealed class EditorView : Grid, IDisposable
         AddStringField(panel, "field.label", link.Label, v => link.Label = v);
         AddChoice(panel, "field.style", link.Style, "style.", MapKinds.LinkStyles, v => link.Style = v);
         AddChoice(panel, "field.color", link.Color, "accent.", MapKinds.LinkColors, v => link.Color = v);
+        AddLinkThicknessChoice(panel);
+        panel.Children.Add(Hint(S("field.link_thickness_hint")));
         AddChoice(panel, "field.from_side", link.FromSide, "side.", MapKinds.Sides, v => { link.FromSide = v; link.FromPin = null; });
         AddChoice(panel, "field.to_side", link.ToSide, "side.", MapKinds.Sides, v => { link.ToSide = v; link.ToPin = null; });
     }
@@ -883,6 +930,10 @@ public sealed class EditorView : Grid, IDisposable
     {
         panel.Children.Add(SectionTitle(S("inspector.document")));
         panel.Children.Add(Hint(S("inspector.empty")));
+        // Толщина — свойство всего документа: выбор действует на все стрелки и сохраняется в файле схемы.
+        panel.Children.Add(new TextBlock { Text = S("inspector.links"), Foreground = B(_theme.Text), FontSize = 14, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
+        AddLinkThicknessChoice(panel);
+        panel.Children.Add(Hint(S("field.link_thickness_hint")));
         // Формат листа — сразу наверху свойств документа, без прокрутки к числовым полям.
         panel.Children.Add(new TextBlock { Text = S("inspector.canvas"), Foreground = B(_theme.Muted), FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
         panel.Children.Add(Hint(S("inspector.canvas_hint")));
@@ -928,14 +979,14 @@ public sealed class EditorView : Grid, IDisposable
         deletePreset = AddInspectorButton(presetButtons, "cmd.preset_delete", () => { if (selectedFormat is not null) DeleteCanvasPreset(selectedFormat); });
         deletePreset.IsEnabled = selectedFormat?.IsUserPreset == true;
         panel.Children.Add(presetButtons);
-        AddNumberField(panel, "field.width", _vm.Document.Width, v =>
+        AddNumberStepper(panel, "field.width", _vm.Document.Width, CanvasFormats.MinWidth, CanvasFormats.MaxSide, 50, " мм", v =>
         {
             double next = Math.Clamp(v, CanvasFormats.MinWidth, CanvasFormats.MaxSide);
             if (Math.Abs(next - _vm.Document.Width) < 0.001) return;
             Logging.Write("canvas width field: " + _vm.Document.Width.ToString("0.#", CultureInfo.InvariantCulture) + " -> " + next.ToString("0.#", CultureInfo.InvariantCulture));
             _vm.Document.Width = next; _vm.ClampNodesToCanvas();
         });
-        AddNumberField(panel, "field.height", _vm.Document.Height, v =>
+        AddNumberStepper(panel, "field.height", _vm.Document.Height, CanvasFormats.MinHeight, CanvasFormats.MaxSide, 50, " мм", v =>
         {
             double next = Math.Clamp(v, CanvasFormats.MinHeight, CanvasFormats.MaxSide);
             if (Math.Abs(next - _vm.Document.Height) < 0.001) return;
@@ -948,7 +999,7 @@ public sealed class EditorView : Grid, IDisposable
         AddInspectorButton(examples, "cmd.sample", () => _vm.LoadSampleCommand.Execute(null));
         AddInspectorButton(examples, "cmd.sample_weather", () => _vm.LoadWeatherCommand.Execute(null));
         panel.Children.Add(examples);
-        AddNumberField(panel, "field.grid", _vm.Document.Grid, v => { _vm.Document.Grid = Math.Clamp((int)Math.Round(v), 4, 100); });
+        AddNumberStepper(panel, "field.grid", _vm.Document.Grid, 4, 100, 1, " мм", v => { _vm.Document.Grid = (int)Math.Round(v); });
         var snap = new CheckBox { Content = S("field.snap"), IsChecked = _vm.Document.Snap, Foreground = B(_theme.Text), Margin = new Thickness(0, 8, 0, 0) };
         int snapGeneration = _inspectorGeneration;
         bool snapArmed = false;
@@ -960,6 +1011,18 @@ public sealed class EditorView : Grid, IDisposable
             _vm.BeginGesture(); _vm.Document.Snap = snap.IsChecked == true; _vm.EndGesture(); _vm.Touch();
         };
         panel.Children.Add(snap);
+    }
+
+    /// <summary>Общий выбор толщины всех стрелок текущей схемы; значение хранится в MapDocument.</summary>
+    private void AddLinkThicknessChoice(Panel panel)
+    {
+        AddChoice(panel, "field.link_thickness", LinkThicknessSettings.KeyFor(_vm.Document.LinkThickness), "thickness.", LinkThicknessSettings.Keys, key =>
+        {
+            double next = LinkThicknessSettings.FromKey(key);
+            if (Math.Abs(next - _vm.Document.LinkThickness) < 0.0001) return;
+            _vm.Document.LinkThickness = next;
+            Logging.Write("link thickness: " + key + " " + next.ToString("0.#", CultureInfo.InvariantCulture) + " px");
+        });
     }
 
     // --- Диалоги и экспорт: файловые окна открываются сервисом оболочки, логика — в VM/сервисах. ---

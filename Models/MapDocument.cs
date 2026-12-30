@@ -12,6 +12,8 @@ public sealed class MapDocument
     public double Height { get; set; } = 960;
     public bool Snap { get; set; } = true;
     public int Grid { get; set; } = 10;
+    /// <summary>Толщина всех стрелок этой схемы в мм; необязательный параметр старых файлов — 2.2.</summary>
+    public double LinkThickness { get; set; } = 2.2;
     public List<MapNode> Nodes { get; set; } = new();
     public List<MapLink> Links { get; set; } = new();
 }
@@ -34,6 +36,7 @@ public sealed class MapNode
     public double BodySize { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FbdLeftPins { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FbdRightPins { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? FbdPinRadius { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FbdLeftLabels { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FbdRightLabels { get; set; }
     public List<string> Children { get; set; } = new();
