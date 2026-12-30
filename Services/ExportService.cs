@@ -74,14 +74,20 @@ public static class ExportService
     private static void SavePdf(byte[] png, string path, MapDocument doc)
     {
         using var bmp = SKBitmap.Decode(png) ?? throw new InvalidDataException("PNG decode failed");
+        // Размеры документа — миллиметры. В PDF страница задаётся в пунктах (1/72 дюйма).
+        float pageW = (float)CanvasFormats.MillimetersToPoints(doc.Width);
+        float pageH = (float)CanvasFormats.MillimetersToPoints(doc.Height);
         var metadata = new SKDocumentPdfMetadata
         {
             Title = doc.Title ?? "", Author = "Elena Me · SiaGlobe", Subject = doc.Subtitle ?? "",
             Creator = "SiaPLC-Map", Producer = "SiaGlobe / SkiaSharp", Creation = DateTime.Now, Modified = DateTime.Now,
         };
         using var pdf = SKDocument.CreatePdf(path, metadata) ?? throw new InvalidOperationException("PDF writer unavailable");
-        var canvas = pdf.BeginPage((float)doc.Width, (float)doc.Height);
+        var canvas = pdf.BeginPage(pageW, pageH);
+        canvas.Save();
+        canvas.Scale(pageW / bmp.Width, pageH / bmp.Height);
         canvas.DrawBitmap(bmp, 0, 0);
+        canvas.Restore();
         pdf.EndPage();
         pdf.Close();
     }
@@ -92,7 +98,7 @@ public static class ExportService
         string b64 = Convert.ToBase64String(png);
         var sb = new StringBuilder();
         sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-        sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"{doc.Width:0.###}\" height=\"{doc.Height:0.###}\" viewBox=\"0 0 {doc.Width:0.###} {doc.Height:0.###}\" role=\"img\">\n");
+        sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"{doc.Width.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}mm\" height=\"{doc.Height.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}mm\" viewBox=\"0 0 {doc.Width.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} {doc.Height.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}\" role=\"img\">\n");
         sb.Append("  <title>").Append(WebUtility.HtmlEncode(doc.Title)).Append("</title>\n");
         sb.Append("  <desc>").Append(WebUtility.HtmlEncode(doc.Subtitle ?? "")).Append("</desc>\n");
         sb.Append("  <image x=\"0\" y=\"0\" width=\"").Append(doc.Width.ToString(System.Globalization.CultureInfo.InvariantCulture))

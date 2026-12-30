@@ -4,7 +4,8 @@ namespace SiaPLC.Map.Services;
 /// <summary>Чистая математика масштаба и прокрутки холста — отдельно от Avalonia, проверяется smoke-тестом.</summary>
 public static class ViewportMath
 {
-    public const double MinZoom = 0.2;
+    /// <summary>Пяти процентов достаточно, чтобы целиком вписать даже плакат 2×3 м в окно редактора.</summary>
+    public const double MinZoom = 0.05;
     public const double MaxZoom = 2.5;
     public const double WheelStep = 1.15;
 
@@ -18,6 +19,13 @@ public static class ViewportMath
     /// <summary>Точка документа остаётся под тем же пикселем окна после смены масштаба.</summary>
     public static double ZoomAnchorOffset(double documentCoordinate, double newZoom, double viewportCoordinate)
         => documentCoordinate * newZoom - viewportCoordinate;
+
+    /// <summary>Масштаб, при котором весь лист помещается в окно с небольшими полями.</summary>
+    public static double FitZoom(double documentWidth, double documentHeight, double viewportWidth, double viewportHeight, double margin = 32)
+    {
+        if (documentWidth <= 0 || documentHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) return MaxZoom;
+        return Math.Clamp(Math.Min((viewportWidth - margin) / documentWidth, (viewportHeight - margin) / documentHeight), MinZoom, MaxZoom);
+    }
 
     public static double ClampOffset(double desired, double contentSize, double viewportSize)
         => Math.Clamp(desired, 0, Math.Max(0, contentSize - viewportSize));

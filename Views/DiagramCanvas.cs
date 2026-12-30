@@ -55,14 +55,18 @@ public sealed class DiagramCanvas : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context);
+        using (context.PushTransform(Matrix.CreateScale(_vm.Zoom, _vm.Zoom)))
+            DiagramRenderer.Draw(context, _vm.Document, _theme, _themeName, _vm.SelectedIds, _vm.SelectedLinkId, true, true);
+        // Рамка листа рисуется после фона документа и не масштабируется: всегда видна на границе.
+        var page = new Rect(Bounds.Size);
+        context.DrawRectangle(null, new Pen(new SolidColorBrush(Color.Parse(_theme.BorderBlock)), 1.5),
+            new Rect(0.75, 0.75, Math.Max(0, page.Width - 1.5), Math.Max(0, page.Height - 1.5)));
         if (_dropTarget)
         {
             var accent = Color.Parse(_theme.Accent);
             context.DrawRectangle(new SolidColorBrush(Color.FromArgb(20, accent.R, accent.G, accent.B)), null, new Rect(Bounds.Size));
             context.DrawRectangle(null, new Pen(new SolidColorBrush(accent), 3), new Rect(1.5, 1.5, Math.Max(0, Bounds.Width - 3), Math.Max(0, Bounds.Height - 3)));
         }
-        using (context.PushTransform(Matrix.CreateScale(_vm.Zoom, _vm.Zoom)))
-            DiagramRenderer.Draw(context, _vm.Document, _theme, _themeName, _vm.SelectedIds, _vm.SelectedLinkId, true, true);
     }
 
     public MapNode? HitNode(Point p)

@@ -152,12 +152,37 @@ public sealed class MapViewModel
 
     public void SetZoom(double z)
     {
-        Zoom = Math.Clamp(z, 0.2, 2.5);
+        Zoom = Math.Clamp(z, ViewportMath.MinZoom, ViewportMath.MaxZoom);
         Changed?.Invoke();
         StatusChanged?.Invoke();
     }
 
-    public void SetZoomSilent(double z) { Zoom = Math.Clamp(z, 0.2, 2.5); Changed?.Invoke(); }
+    public void SetZoomSilent(double z) { Zoom = Math.Clamp(z, ViewportMath.MinZoom, ViewportMath.MaxZoom); Changed?.Invoke(); }
+
+    /// <summary>Меняет размер листа с отменой; существующие блоки сохраняются и при уменьшении прижимаются внутрь.</summary>
+    public void ResizeCanvas(double width, double height)
+    {
+        double w = Math.Clamp(width, CanvasFormats.MinWidth, CanvasFormats.MaxSide);
+        double h = Math.Clamp(height, CanvasFormats.MinHeight, CanvasFormats.MaxSide);
+        if (Math.Abs(Document.Width - w) < 0.0001 && Math.Abs(Document.Height - h) < 0.0001) return;
+        BeginGesture();
+        Document.Width = w;
+        Document.Height = h;
+        ClampNodesToCanvas();
+        EndGesture();
+        Touch();
+        SetStatusKey("status.canvas_size", w, h);
+    }
+
+    /// <summary>После уменьшения листа возвращает все блоки в его видимые границы.</summary>
+    public void ClampNodesToCanvas()
+    {
+        foreach (var n in Document.Nodes)
+        {
+            n.X = Math.Clamp(n.X, 0, Math.Max(0, Document.Width - n.W));
+            n.Y = Math.Clamp(n.Y, 0, Math.Max(0, Document.Height - n.H));
+        }
+    }
 
     public void New()
     {

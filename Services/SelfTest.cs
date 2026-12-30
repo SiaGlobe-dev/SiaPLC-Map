@@ -89,7 +89,7 @@ public static class SelfTest
 
         // Чистая математика жестов: колесо вокруг курсора и панорамирование средней кнопкой.
         double zoomedIn = ViewportMath.ZoomByWheel(1.0, 1);
-        if (Math.Abs(zoomedIn - 1.15) > 1e-9 || ViewportMath.ZoomByWheel(2.49, 10) != ViewportMath.MaxZoom || ViewportMath.ZoomByWheel(0.21, -10) != ViewportMath.MinZoom)
+        if (Math.Abs(zoomedIn - 1.15) > 1e-9 || ViewportMath.ZoomByWheel(2.49, 10) != ViewportMath.MaxZoom || ViewportMath.ZoomByWheel(0.08, -10) != ViewportMath.MinZoom)
             throw new Exception("wheel zoom");
         double anchor = ViewportMath.ZoomAnchorOffset(200, 1.15, 50);
         if (Math.Abs(anchor - 180) > 1e-9) throw new Exception("zoom anchor");
@@ -97,6 +97,36 @@ public static class SelfTest
         if (ViewportMath.ClampOffset(-30, 1500, 800) != 0 || Math.Abs(ViewportMath.ClampOffset(999, 1500, 800) - 700) > 1e-9 || Math.Abs(ViewportMath.PanOffset(300, 40, 1500, 800) - 260) > 1e-9)
             throw new Exception("middle-button pan");
         Ok("middle_button_pan");
+
+        // Плакат 2×3 м: единица листа — миллиметр; FitZoom обязан поместить весь такой лист в окно.
+        double posterZoom = ViewportMath.FitZoom(2000, 3000, 776.8, 478.4);
+        if (posterZoom < ViewportMath.MinZoom || Math.Abs(posterZoom - (478.4 - 32) / 3000) > 1e-9 || 2000 * posterZoom > 776.8 - 32 + 1e-6)
+            throw new Exception("poster fit zoom");
+        if (Math.Abs(CanvasFormats.PointsToMillimeters(CanvasFormats.MillimetersToPoints(2000)) - 2000) > 1e-9)
+            throw new Exception("poster millimetres to PDF points");
+        Ok("poster_2x3m_fit_mm");
+        var posterVm = new MapViewModel();
+        double oldW = posterVm.Document.Width, oldH = posterVm.Document.Height;
+        posterVm.ResizeCanvas(2000, 3000);
+        if (posterVm.Document.Width != 2000 || posterVm.Document.Height != 3000 || !posterVm.Dirty || !posterVm.CanUndo)
+            throw new Exception("poster resize");
+        posterVm.UndoCommand.Execute(null);
+        if (posterVm.Document.Width != oldW || posterVm.Document.Height != oldH) throw new Exception("poster resize undo");
+        Ok("poster_2x3m_resize_undo");
+
+        // Пользовательский пресет сохраняется на диск, обновляется по имени и переживает перезапуск.
+        string presetsPath = Path.Combine(directory, "canvas-presets.json");
+        var presetStore = new CanvasPresetStore(presetsPath);
+        var banner = presetStore.Save("Мой стенд", 2400, 1200);
+        var updatedBanner = presetStore.Save("Мой стенд", 4200, 1800);
+        if (!banner.IsUserPreset || presetStore.Saved.Count != 1 || updatedBanner.Id != banner.Id || updatedBanner.Width != 4200 || updatedBanner.Height != 1800)
+            throw new Exception("canvas preset save/update");
+        var presetReload = new CanvasPresetStore(presetsPath);
+        if (presetReload.Saved.Count != 1 || presetReload.Saved[0].Name != "Мой стенд" || presetReload.Saved[0].Width != 4200 || !presetReload.Saved[0].IsUserPreset)
+            throw new Exception("canvas preset reload");
+        if (!presetReload.Remove(updatedBanner.Id) || new CanvasPresetStore(presetsPath).Saved.Count != 0)
+            throw new Exception("canvas preset delete");
+        Ok("canvas_preset_save_reload_delete");
 
         var doc = SampleMaps.SiaDeskService();
         MapStorage.Save(doc, Path.Combine(directory, "SiaDeskService.map.json"));
@@ -123,6 +153,18 @@ public static class SelfTest
         var weatherPath = Path.Combine(directory, "WeatherCommand-luma-1.png");
         ExportService.Export(weatherPath, "png", weather, luma, luma.DisplayName ?? "LUMA-1");
         Ok("export_weather_png");
+        var poster = SampleMaps.Blank();
+        poster.Width = 2000; poster.Height = 3000;
+        string posterSvg = Path.Combine(directory, "poster-2x3m.svg");
+        string posterPdf = Path.Combine(directory, "poster-2x3m.pdf");
+        ExportService.Export(posterSvg, "svg", poster, luma, luma.DisplayName ?? "LUMA-1");
+        ExportService.Export(posterPdf, "pdf", poster, luma, luma.DisplayName ?? "LUMA-1");
+        string svgText = File.ReadAllText(posterSvg);
+        if (!svgText.Contains("width=\"2000mm\"") || !svgText.Contains("height=\"3000mm\"") || new FileInfo(posterPdf).Length < 1024)
+            throw new Exception("poster export");
+        formats.Add(new { theme = "luma-1", file = Path.GetFileName(posterPdf), bytes = new FileInfo(posterPdf).Length });
+        formats.Add(new { theme = "luma-1", file = Path.GetFileName(posterSvg), bytes = new FileInfo(posterSvg).Length });
+        Ok("export_poster_2x3m_pdf_svg");
 
         var result = new { ok = true, checks, createdAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), formats };
         File.WriteAllText(Path.Combine(directory, "self-test.json"), JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }), new System.Text.UTF8Encoding(false));

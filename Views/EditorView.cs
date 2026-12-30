@@ -41,6 +41,9 @@ public sealed class EditorView : Grid, IDisposable
     private readonly SiaIcon _linkIcon;
     private readonly Button _undoButton;
     private readonly Button _redoButton;
+    private readonly TextBlock _canvasSizeText;
+    private readonly CanvasPresetStore _canvasPresets = new();
+    private readonly MenuFlyout _canvasMenu = new();
     private Border? _paletteSelected;
     private TopLevel? _top;
     private bool _suppress;
@@ -81,6 +84,17 @@ public sealed class EditorView : Grid, IDisposable
         AddTool(row1, "ICON-020", "cmd.zoom_out_tip", () => _vm.ZoomOutCommand.Execute(null));
         AddTool(row1, "ICON-046", "cmd.fit_tip", () => _vm.FitCommand.Execute(null));
         AddTool(row1, "ICON-019", "cmd.zoom_in_tip", () => _vm.ZoomInCommand.Execute(null));
+        var canvasButton = AddTool(row1, "ICON-032", "cmd.canvas_tip", null);
+        canvasButton.Flyout = _canvasMenu;
+        FillCanvasMenu();
+        // Рядом с иконкой — текущий формат, чтобы настройка холста была видна без наведения.
+        _canvasSizeText = new TextBlock { Foreground = B(_theme.Text), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        // Новый SiaIcon: уже привязанный к Content экземпляр нельзя переносить в StackPanel.
+        var canvasIcon = new SiaIcon("ICON-032", 20, "FlTextBrush");
+        canvasButton.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { canvasIcon, _canvasSizeText } };
+        canvasButton.Width = double.NaN;
+        canvasButton.MinWidth = 36;
+        canvasButton.Padding = new Thickness(10, 7);
         AddToolSeparator(row1);
         var exportButton = AddTool(row1, "ICON-009", "cmd.export_tip", null);
         var exportMenu = new MenuFlyout();
@@ -107,7 +121,8 @@ public sealed class EditorView : Grid, IDisposable
         _canvas.PanRequested += PanCanvas;
         _scroll = new ScrollViewer
         {
-            Content = _canvas, Background = B(_theme.Bg), HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            // Рабочее поле — отдельная подложка темы; лист сохраняет свой цвет и читается как страница.
+            Content = _canvas, Background = B(_theme.LineStrong), HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0),
         };
         _scroll.AddHandler(InputElement.PointerWheelChangedEvent, OnCanvasWheel, RoutingStrategies.Tunnel, true);
@@ -394,9 +409,82 @@ public sealed class EditorView : Grid, IDisposable
         double aw = _scroll.Viewport.Width > 10 ? _scroll.Viewport.Width : _scroll.Bounds.Width;
         double ah = _scroll.Viewport.Height > 10 ? _scroll.Viewport.Height : _scroll.Bounds.Height;
         if (aw <= 10 || ah <= 10) return;
-        double z = Math.Min((aw - 20) / _vm.Document.Width, (ah - 20) / _vm.Document.Height);
-        _vm.SetZoom(Math.Clamp(z, 0.2, 2.5));
+        _vm.SetZoom(ViewportMath.FitZoom(_vm.Document.Width, _vm.Document.Height, aw, ah));
         _scroll.Offset = new Vector(Math.Max(0, (_vm.Document.Width * _vm.Zoom - aw) / 2), Math.Max(0, (_vm.Document.Height * _vm.Zoom - ah) / 2));
+    }
+
+    /// <summary>Пресет формата меняет лист, вписывает его целиком и оставляет содержимое на месте.</summary>
+    private void ApplyCanvasFormat(CanvasFormat format)
+    {
+        try
+        {
+            Logging.Write("canvas format: " + format.Id + " " + format.Width.ToString("0.##") + "x" + format.Height.ToString("0.##") + " mm");
+            _vm.ResizeCanvas(format.Width, format.Height);
+            _vm.SetStatusKey("status.canvas_ready", S(format.LabelKey));
+            Dispatcher.UIThread.Post(Fit, DispatcherPriority.Background);
+        }
+        catch (Exception ex) { Error(ex); }
+    }
+
+    private IEnumerable<CanvasFormat> AvailableCanvasFormats() => CanvasFormats.All.Concat(_canvasPresets.Saved);
+
+    private string FormatLabel(CanvasFormat format) => format.IsUserPreset ? format.Name : S(format.LabelKey);
+
+    /// <summary>Верхний список форматов содержит встроенные и сохранённые пользователем размеры.</summary>
+    private void FillCanvasMenu()
+    {
+        _canvasMenu.Items.Clear();
+        void AddItems(IEnumerable<CanvasFormat> formats)
+        {
+            foreach (CanvasFormat format in formats)
+            {
+                var chosen = format;
+                var item = new MenuItem { Header = FormatLabel(chosen) };
+                item.Click += (_, _) => ApplyCanvasFormat(chosen);
+                _canvasMenu.Items.Add(item);
+            }
+        }
+        AddItems(CanvasFormats.All);
+        if (_canvasPresets.Saved.Count == 0) return;
+        _canvasMenu.Items.Add(new Separator());
+        _canvasMenu.Items.Add(new MenuItem { Header = S("cmd.canvas_saved"), IsEnabled = false });
+        AddItems(_canvasPresets.Saved);
+    }
+
+    private void SaveCanvasPreset(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            _vm.SetStatusKey("status.preset_name_required");
+            return;
+        }
+        try
+        {
+            var saved = _canvasPresets.Save(name, _vm.Document.Width, _vm.Document.Height);
+            FillCanvasMenu();
+            RebuildInspector();
+            _vm.SetStatusKey("status.preset_saved", saved.Name, saved.Width, saved.Height);
+            Logging.Write("canvas preset saved: " + saved.Name + " " + saved.Width.ToString("0.##") + "x" + saved.Height.ToString("0.##") + " mm");
+        }
+        catch (Exception ex)
+        {
+            Logging.Write("canvas preset save: " + ex.Message);
+            _vm.SetStatusKey("status.preset_failed", ex.Message);
+        }
+    }
+
+    private void DeleteCanvasPreset(CanvasFormat format)
+    {
+        if (!format.IsUserPreset) return;
+        try
+        {
+            if (!_canvasPresets.Remove(format.Id)) return;
+            FillCanvasMenu();
+            RebuildInspector();
+            _vm.SetStatusKey("status.preset_deleted", format.Name);
+            Logging.Write("canvas preset deleted: " + format.Name);
+        }
+        catch (Exception ex) { Logging.Write("canvas preset delete: " + ex.Message); _vm.SetStatusKey("status.preset_failed", ex.Message); }
     }
 
     private void OnTopKeyDown(object? sender, KeyEventArgs e)
@@ -443,6 +531,7 @@ public sealed class EditorView : Grid, IDisposable
     {
         _countText.Text = F("status.counts", _vm.Document.Nodes.Count, _vm.Document.Links.Count);
         _zoomText.Text = F("status.zoom", (int)Math.Round(_vm.Zoom * 100));
+        _canvasSizeText.Text = F("cmd.canvas_current", _vm.Document.Width, _vm.Document.Height);
     }
 
     private void UpdateHistory()
@@ -642,6 +731,49 @@ public sealed class EditorView : Grid, IDisposable
     {
         panel.Children.Add(SectionTitle(S("inspector.document")));
         panel.Children.Add(Hint(S("inspector.empty")));
+        // Формат листа — сразу наверху свойств документа, без прокрутки к числовым полям.
+        panel.Children.Add(new TextBlock { Text = S("inspector.canvas"), Foreground = B(_theme.Muted), FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
+        panel.Children.Add(Hint(S("inspector.canvas_hint")));
+        panel.Children.Add(new TextBlock { Text = S("inspector.canvas_presets"), Foreground = B(_theme.Text), FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 3) });
+        // Постоянно видимый список: встроенные форматы и сохранённые именованные размеры.
+        var presetList = new ListBox
+        {
+            Background = B(_theme.InputBg), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1),
+            HorizontalAlignment = HorizontalAlignment.Stretch, MaxHeight = 196, Padding = new Thickness(0),
+        };
+        ListBoxItem? matchingItem = null;
+        CanvasFormat? selectedFormat = null;
+        foreach (CanvasFormat format in AvailableCanvasFormats())
+        {
+            var chosen = format;
+            var item = new ListBoxItem { Content = FormatLabel(chosen), Tag = chosen, Foreground = B(_theme.Text), Padding = new Thickness(8, 5), FontSize = 13 };
+            presetList.Items.Add(item);
+            if (Math.Abs(chosen.Width - _vm.Document.Width) < 0.01 && Math.Abs(chosen.Height - _vm.Document.Height) < 0.01)
+            {
+                matchingItem = item; selectedFormat = chosen;
+            }
+        }
+        presetList.SelectedItem = matchingItem;
+        panel.Children.Add(presetList);
+        Button? deletePreset = null;
+        presetList.SelectionChanged += (_, _) =>
+        {
+            if (_suppress || presetList.SelectedItem is not ListBoxItem item || item.Tag is not CanvasFormat chosen) return;
+            selectedFormat = chosen;
+            if (deletePreset is not null) deletePreset.IsEnabled = chosen.IsUserPreset;
+            ApplyCanvasFormat(chosen);
+        };
+        var presetName = MakeBox("");
+        presetName.PlaceholderText = S("cmd.preset_name_hint");
+        presetName.MaxLength = 48;
+        AddField(panel, "cmd.preset_name", presetName);
+        var presetButtons = new WrapPanel { Orientation = Orientation.Horizontal };
+        AddInspectorButton(presetButtons, "cmd.preset_save", () => SaveCanvasPreset(presetName.Text));
+        deletePreset = AddInspectorButton(presetButtons, "cmd.preset_delete", () => { if (selectedFormat is not null) DeleteCanvasPreset(selectedFormat); });
+        deletePreset.IsEnabled = selectedFormat?.IsUserPreset == true;
+        panel.Children.Add(presetButtons);
+        AddNumberField(panel, "field.width", _vm.Document.Width, v => { _vm.Document.Width = Math.Clamp(v, CanvasFormats.MinWidth, CanvasFormats.MaxSide); _vm.ClampNodesToCanvas(); });
+        AddNumberField(panel, "field.height", _vm.Document.Height, v => { _vm.Document.Height = Math.Clamp(v, CanvasFormats.MinHeight, CanvasFormats.MaxSide); _vm.ClampNodesToCanvas(); });
         panel.Children.Add(new TextBlock { Text = S("inspector.examples"), Foreground = B(_theme.Muted), FontSize = 11, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
         var examples = new WrapPanel { Orientation = Orientation.Horizontal };
         AddInspectorButton(examples, "cmd.sample", () => _vm.LoadSampleCommand.Execute(null));
@@ -655,8 +787,6 @@ public sealed class EditorView : Grid, IDisposable
         AddStringField(panel, "field.footer_left", _vm.Document.FooterLeft, v => _vm.Document.FooterLeft = v);
         AddStringField(panel, "field.footer_note", _vm.Document.FooterNote, v => _vm.Document.FooterNote = v, true);
         AddStringField(panel, "field.footer_right", _vm.Document.FooterRight, v => _vm.Document.FooterRight = v);
-        AddNumberField(panel, "field.width", _vm.Document.Width, v => { _vm.Document.Width = Math.Clamp(v, 300, 8000); });
-        AddNumberField(panel, "field.height", _vm.Document.Height, v => { _vm.Document.Height = Math.Clamp(v, 200, 8000); });
         AddNumberField(panel, "field.grid", _vm.Document.Grid, v => { _vm.Document.Grid = Math.Clamp((int)Math.Round(v), 4, 100); });
         var snap = new CheckBox { Content = S("field.snap"), IsChecked = _vm.Document.Snap, Foreground = B(_theme.Text), Margin = new Thickness(0, 8, 0, 0) };
         snap.IsCheckedChanged += (_, _) =>
