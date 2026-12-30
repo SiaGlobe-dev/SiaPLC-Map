@@ -87,6 +87,17 @@ public static class SelfTest
             throw new Exception("load");
         Ok("save_load_json");
 
+        // Чистая математика жестов: колесо вокруг курсора и панорамирование средней кнопкой.
+        double zoomedIn = ViewportMath.ZoomByWheel(1.0, 1);
+        if (Math.Abs(zoomedIn - 1.15) > 1e-9 || ViewportMath.ZoomByWheel(2.49, 10) != ViewportMath.MaxZoom || ViewportMath.ZoomByWheel(0.21, -10) != ViewportMath.MinZoom)
+            throw new Exception("wheel zoom");
+        double anchor = ViewportMath.ZoomAnchorOffset(200, 1.15, 50);
+        if (Math.Abs(anchor - 180) > 1e-9) throw new Exception("zoom anchor");
+        Ok("wheel_zoom_around_pointer");
+        if (ViewportMath.ClampOffset(-30, 1500, 800) != 0 || Math.Abs(ViewportMath.ClampOffset(999, 1500, 800) - 700) > 1e-9 || Math.Abs(ViewportMath.PanOffset(300, 40, 1500, 800) - 260) > 1e-9)
+            throw new Exception("middle-button pan");
+        Ok("middle_button_pan");
+
         var doc = SampleMaps.SiaDeskService();
         MapStorage.Save(doc, Path.Combine(directory, "SiaDeskService.map.json"));
         MapStorage.Save(SampleMaps.SiaPlcWeather(), Path.Combine(directory, "WeatherCommand.map.json"));

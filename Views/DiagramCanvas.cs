@@ -19,6 +19,10 @@ public sealed class DiagramCanvas : Control
     private string? _drag;
     private string? _anchorId;
     private Point _start;
+    private bool _panning;
+    private TopLevel? _panTop;
+    private Point _panStart;
+    private bool _dropTarget;
     private readonly Dictionary<string, (double x, double y)> _origins = new();
     private double _resizeW, _resizeH;
 
@@ -26,6 +30,17 @@ public sealed class DiagramCanvas : Control
     {
         _vm = vm; _theme = theme; _themeName = themeName;
         Focusable = true; ClipToBounds = true; Cursor = new Cursor(StandardCursorType.Hand);
+    }
+
+    /// <summary>Запрос прокрутки от панорамирования средней кнопкой. Обрабатывает EditorView.</summary>
+    public event Action<Vector>? PanRequested;
+
+    /// <summary>Подсветка холста во время перетаскивания блока из палитры.</summary>
+    public void SetDropTarget(bool active)
+    {
+        if (_dropTarget == active) return;
+        _dropTarget = active;
+        InvalidateVisual();
     }
 
     public void SetTheme(SiaThemeSpec theme, string themeName) { _theme = theme; _themeName = themeName; InvalidateVisual(); }
@@ -40,6 +55,12 @@ public sealed class DiagramCanvas : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context);
+        if (_dropTarget)
+        {
+            var accent = Color.Parse(_theme.Accent);
+            context.DrawRectangle(new SolidColorBrush(Color.FromArgb(20, accent.R, accent.G, accent.B)), null, new Rect(Bounds.Size));
+            context.DrawRectangle(null, new Pen(new SolidColorBrush(accent), 3), new Rect(1.5, 1.5, Math.Max(0, Bounds.Width - 3), Math.Max(0, Bounds.Height - 3)));
+        }
         using (context.PushTransform(Matrix.CreateScale(_vm.Zoom, _vm.Zoom)))
             DiagramRenderer.Draw(context, _vm.Document, _theme, _themeName, _vm.SelectedIds, _vm.SelectedLinkId, true, true);
     }
@@ -64,6 +85,17 @@ public sealed class DiagramCanvas : Control
     {
         base.OnPointerPressed(e);
         var pt = e.GetCurrentPoint(this);
+        if (pt.Properties.IsMiddleButtonPressed)
+        {
+            Focus();
+            _panning = true;
+            _panTop = TopLevel.GetTopLevel(this);
+            _panStart = _panTop is null ? pt.Position : e.GetPosition(_panTop);
+            Cursor = new Cursor(StandardCursorType.SizeAll);
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
         if (!pt.Properties.IsLeftButtonPressed) return;
         Focus();
         Point p = pt.Position / _vm.Zoom;
@@ -114,6 +146,17 @@ public sealed class DiagramCanvas : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        if (_panning)
+        {
+            var top = _panTop ?? TopLevel.GetTopLevel(this);
+            if (top is null) return;
+            var now = e.GetPosition(top);
+            var delta = now - _panStart;
+            _panStart = now;
+            if (delta.X != 0 || delta.Y != 0) PanRequested?.Invoke(delta);
+            e.Handled = true;
+            return;
+        }
         if (_drag is null) return;
         Point p = e.GetPosition(this) / _vm.Zoom;
         if (_drag == "move" && _anchorId is not null && _origins.TryGetValue(_anchorId, out var anchor))
@@ -154,12 +197,25 @@ public sealed class DiagramCanvas : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_panning)
+        {
+            _panning = false; _panTop = null;
+            Cursor = new Cursor(StandardCursorType.Hand);
+            e.Pointer.Capture(null);
+            e.Handled = true;
+            return;
+        }
         if (_drag is not null) { FinishDrag(e); e.Handled = true; }
     }
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        if (_panning)
+        {
+            _panning = false; _panTop = null;
+            Cursor = new Cursor(StandardCursorType.Hand);
+        }
         FinishDrag(null);
     }
 }

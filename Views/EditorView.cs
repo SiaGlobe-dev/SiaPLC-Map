@@ -14,6 +14,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SiaGlobe.UI.Kit;
 using SiaGlobe.UI.Kit.Contracts;
+using SiaGlobe.UI.Kit.Icons;
 using SiaGlobe.UI.Kit.Theming;
 using SiaPLC.Map.Models;
 using SiaPLC.Map.Rendering;
@@ -37,14 +38,12 @@ public sealed class EditorView : Grid, IDisposable
     private readonly TextBlock _countText;
     private readonly TextBlock _zoomText;
     private readonly Button _linkButton;
+    private readonly SiaIcon _linkIcon;
     private readonly Button _undoButton;
     private readonly Button _redoButton;
+    private Border? _paletteSelected;
     private TopLevel? _top;
     private bool _suppress;
-    private string? _paletteKind;
-    private bool _paletteDown;
-    private bool _paletteDragging;
-    private Point _paletteStart;
 
     private IBrush B(string hex) => new SolidColorBrush(Color.Parse(hex));
     private string S(string key) => MapStrings.Instance.Get(key);
@@ -61,45 +60,38 @@ public sealed class EditorView : Grid, IDisposable
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        // --- Верхняя лента инструментов ---
-        var toolbarRows = new StackPanel { Spacing = 4 };
-        var row1 = new WrapPanel { Orientation = Orientation.Horizontal };
-        var row2 = new WrapPanel { Orientation = Orientation.Horizontal };
-        toolbarRows.Children.Add(row1); toolbarRows.Children.Add(row2);
+        // --- Верхняя лента: только глобальные команды, компактные штатные иконки ---
+        var row1 = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var toolbar = new Border
         {
             Background = B(_theme.PanelAlt), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(12, 7), Child = toolbarRows,
+            Padding = new Thickness(12, 7), Child = row1,
         };
-        AddTool(row1, "cmd.new", _vm.New);
-        AddTool(row1, "cmd.open", () => _vm.OpenCommand.Execute(null));
-        AddTool(row1, "cmd.save", () => _vm.SaveCommand.Execute(null));
-        AddTool(row1, "cmd.save_as", () => _vm.SaveAsCommand.Execute(null));
-        _undoButton = AddTool(row1, "cmd.undo", () => _vm.UndoCommand.Execute(null), "cmd.undo_tip");
-        _redoButton = AddTool(row1, "cmd.redo", () => _vm.RedoCommand.Execute(null), "cmd.redo_tip");
-        _linkButton = AddTool(row1, "cmd.link", () => _vm.LinkCommand.Execute(null), "cmd.link_tip");
-        AddTool(row1, "cmd.group", () => _vm.GroupCommand.Execute(null), "cmd.group_tip");
-        AddTool(row1, "cmd.ungroup", () => _vm.UngroupCommand.Execute(null), "cmd.ungroup_tip");
-        AddTool(row1, "cmd.duplicate", () => _vm.DuplicateCommand.Execute(null), "cmd.duplicate_tip");
-        AddTool(row1, "cmd.delete", () => _vm.DeleteCommand.Execute(null), "cmd.delete_tip");
-        AddTool(row1, "cmd.sample", () => _vm.LoadSampleCommand.Execute(null), "cmd.sample_tip");
-        AddTool(row1, "cmd.sample_weather", () => _vm.LoadWeatherCommand.Execute(null), "cmd.sample_weather_tip");
-
-        AddTool(row2, "cmd.align_left", () => _vm.Align("left"));
-        AddTool(row2, "cmd.align_center", () => _vm.Align("center"));
-        AddTool(row2, "cmd.align_right", () => _vm.Align("right"));
-        AddTool(row2, "cmd.align_top", () => _vm.Align("top"));
-        AddTool(row2, "cmd.align_middle", () => _vm.Align("middle"));
-        AddTool(row2, "cmd.align_bottom", () => _vm.Align("bottom"));
-        AddTool(row2, "cmd.dist_h", () => _vm.Distribute("h"), "cmd.distribute_group");
-        AddTool(row2, "cmd.dist_v", () => _vm.Distribute("v"));
-        AddTool(row2, "cmd.front", () => _vm.FrontCommand.Execute(null), "cmd.front_tip");
-        AddTool(row2, "cmd.back", () => _vm.BackCommand.Execute(null), "cmd.back_tip");
-        AddTool(row2, "cmd.zoom_out", () => _vm.ZoomOutCommand.Execute(null), "cmd.zoom_out_tip");
-        AddTool(row2, "cmd.fit", () => _vm.FitCommand.Execute(null), "cmd.fit_tip");
-        AddTool(row2, "cmd.zoom_in", () => _vm.ZoomInCommand.Execute(null), "cmd.zoom_in_tip");
+        AddTool(row1, "ICON-015", "cmd.new_tip", _vm.New);
+        AddTool(row1, "ICON-014", "cmd.open_tip", () => _vm.OpenCommand.Execute(null));
+        AddTool(row1, "ICON-042", "cmd.save_tip", () => _vm.SaveCommand.Execute(null));
+        AddTool(row1, "ICON-043", "cmd.save_as_tip", () => _vm.SaveAsCommand.Execute(null));
+        AddToolSeparator(row1);
+        _undoButton = AddTool(row1, "ICON-044", "cmd.undo_tip", () => _vm.UndoCommand.Execute(null));
+        _redoButton = AddTool(row1, "ICON-045", "cmd.redo_tip", () => _vm.RedoCommand.Execute(null));
+        AddToolSeparator(row1);
+        _linkButton = AddTool(row1, "ICON-035", "cmd.link_tip", () => _vm.LinkCommand.Execute(null));
+        _linkIcon = (SiaIcon)_linkButton.Content!;
+        AddToolSeparator(row1);
+        AddTool(row1, "ICON-020", "cmd.zoom_out_tip", () => _vm.ZoomOutCommand.Execute(null));
+        AddTool(row1, "ICON-046", "cmd.fit_tip", () => _vm.FitCommand.Execute(null));
+        AddTool(row1, "ICON-019", "cmd.zoom_in_tip", () => _vm.ZoomInCommand.Execute(null));
+        AddToolSeparator(row1);
+        var exportButton = AddTool(row1, "ICON-009", "cmd.export_tip", null);
+        var exportMenu = new MenuFlyout();
         foreach (string fmt in ExportService.Formats)
-            AddTool(row2, "cmd.export_" + fmt, () => _vm.ExportCommand.Execute(fmt), "cmd.export_tip");
+        {
+            string chosen = fmt;
+            var item = new MenuItem { Header = S("cmd.export_" + chosen) };
+            item.Click += (_, _) => { try { _vm.ExportCommand.Execute(chosen); } catch (Exception ex) { Error(ex); } };
+            exportMenu.Items.Add(item);
+        }
+        exportButton.Flyout = exportMenu;
         SetRow(toolbar, 0); Children.Add(toolbar);
 
         // --- Три рабочие колонки ---
@@ -112,11 +104,13 @@ public sealed class EditorView : Grid, IDisposable
         SetColumn(palette, 0); work.Children.Add(palette);
 
         _canvas = new DiagramCanvas(_vm, _theme, _themeName) { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        _canvas.PanRequested += PanCanvas;
         _scroll = new ScrollViewer
         {
             Content = _canvas, Background = B(_theme.Bg), HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0),
         };
+        _scroll.AddHandler(InputElement.PointerWheelChangedEvent, OnCanvasWheel, RoutingStrategies.Tunnel, true);
         SetColumn(_scroll, 1); work.Children.Add(_scroll);
         _inspector = new ScrollViewer { Background = B(_theme.Panel), HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         SetColumn(_inspector, 2); work.Children.Add(_inspector);
@@ -163,25 +157,36 @@ public sealed class EditorView : Grid, IDisposable
 
     private void AddToParent(Panel parent, Control child) => parent.Children.Add(child);
 
-    private Button AddTool(Panel parent, string key, Action action, string? tipKey = null)
+    /// <summary>Компактная кнопка верхней ленты: только каноническая иконка Kit и локализованный tooltip.</summary>
+    private Button AddTool(Panel parent, string iconId, string tipKey, Action? action)
     {
+        var icon = new SiaIcon(iconId, 20, "FlTextBrush");
         var b = new Button
         {
-            Content = S(key), Padding = new Thickness(10, 5), Margin = new Thickness(0, 0, 6, 3),
+            Content = icon, Width = 36, Height = 34, Padding = new Thickness(7), Margin = new Thickness(0, 0, 4, 0),
             Background = B(_theme.Panel), Foreground = B(_theme.Text), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1),
-            FontSize = 13, MinHeight = 30,
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
         };
-        if (tipKey is not null) ToolTip.SetTip(b, S(tipKey));
-        b.Click += (_, _) => { try { action(); } catch (Exception ex) { Error(ex); } };
+        ToolTip.SetTip(b, S(tipKey));
+        if (action is not null) b.Click += (_, _) => { try { action(); } catch (Exception ex) { Error(ex); } };
         parent.Children.Add(b);
         return b;
+    }
+
+    private void AddToolSeparator(Panel parent)
+    {
+        parent.Children.Add(new Border
+        {
+            Width = 1, Height = 22, Margin = new Thickness(4, 6, 9, 6),
+            Background = B(_theme.LineStrong), VerticalAlignment = VerticalAlignment.Center,
+        });
     }
 
     private Button AddInspectorButton(Panel parent, string key, Action action)
     {
         var b = new Button
         {
-            Content = S(key), Padding = new Thickness(12, 7), Margin = new Thickness(0, 6, 0, 0),
+            Content = S(key), Padding = new Thickness(12, 7), Margin = new Thickness(0, 6, 6, 0),
             Background = B(_theme.PanelAlt), Foreground = B(_theme.Text), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1), FontSize = 13,
         };
         b.Click += (_, _) => { try { action(); } catch (Exception ex) { Error(ex); } };
@@ -199,49 +204,155 @@ public sealed class EditorView : Grid, IDisposable
             var title = new TextBlock { Text = S("kind." + kind), Foreground = B(_theme.Text), FontSize = 14, FontWeight = FontWeight.SemiBold };
             var tip = new TextBlock { Text = S("kind." + kind + "_tip"), Foreground = B(_theme.Muted), FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
             var stack = new StackPanel(); stack.Children.Add(title); stack.Children.Add(tip);
-            var b = new Button
+            // Border, а не Button: кнопка перехватывала PointerPressed и drag из списка не начинался.
+            var b = new Border
             {
-                Content = stack, Tag = kind, Padding = new Thickness(12, 8), Margin = new Thickness(0, 0, 0, 1),
-                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Background = B(_theme.Panel), Foreground = B(_theme.Text), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1),
+                Child = stack, Tag = kind, Padding = new Thickness(12, 8), Margin = new Thickness(0, 0, 0, 1),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Background = B(_theme.Panel), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1),
+                Cursor = new Cursor(StandardCursorType.Hand),
             };
             ToolTip.SetTip(b, S("kind." + kind + "_tip"));
-            b.PointerPressed += (_, e) => OnPalettePointerPressed(kind, e);
+            AttachPaletteDrag(b, kind);
             panel.Children.Add(b);
         }
         return new ScrollViewer { Background = B(_theme.Panel), Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
-    private void OnPalettePointerPressed(string kind, PointerPressedEventArgs e)
+    /// <summary>
+    /// Прямое перетаскивание с захватом указателя самой карточкой. Захваченный Border
+    /// получает PointerMoved и PointerReleased даже над холстом и за пределами палитры —
+    /// без системного DragDrop, виртуальных файлов и зависимости от дочерних кнопок.
+    /// Одиночный клик и отпускание без движения не создают блок.
+    /// </summary>
+    private void AttachPaletteDrag(Border control, string kind)
     {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        _paletteKind = kind; _paletteDown = true; _paletteDragging = false; _paletteStart = e.GetPosition(this);
-    }
+        Point start = default;
+        bool pressed = false;
+        bool dragging = false;
 
-    private void OnTopPointerMoved(object? sender, PointerEventArgs e)
-    {
-        if (!_paletteDown || _paletteKind is null) return;
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { _paletteDown = false; return; }
-        var p = e.GetPosition(this);
-        if (Math.Abs(p.X - _paletteStart.X) + Math.Abs(p.Y - _paletteStart.Y) > 7)
+        void Reset()
         {
-            _paletteDragging = true;
-            _vm.SetStatusKey("palette.hint");
+            pressed = false; dragging = false;
+            control.Opacity = 1;
+            control.Cursor = new Cursor(StandardCursorType.Hand);
+            Cursor = new Cursor(StandardCursorType.Arrow);
+            _canvas.SetDropTarget(false);
         }
-    }
 
-    private void OnTopPointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        if (!_paletteDown) return;
-        if (_paletteDragging && _paletteKind is not null)
+        control.PointerPressed += (_, e) =>
         {
+            if (!e.GetCurrentPoint(control).Properties.IsLeftButtonPressed) return;
+            pressed = true; dragging = false; start = e.GetPosition(control);
+            e.Pointer.Capture(control);
+            SelectPalette(control, kind);
+            e.Handled = true;
+        };
+        control.PointerMoved += (_, e) =>
+        {
+            if (!pressed) return;
+            if (!e.GetCurrentPoint(control).Properties.IsLeftButtonPressed)
+            {
+                Reset();
+                return;
+            }
+            var now = e.GetPosition(control);
+            if (!dragging && Math.Abs(now.X - start.X) < 6 && Math.Abs(now.Y - start.Y) < 6) return;
+            if (!dragging)
+            {
+                dragging = true;
+                control.Opacity = 0.45;
+                control.Cursor = new Cursor(StandardCursorType.SizeAll);
+                Cursor = new Cursor(StandardCursorType.SizeAll);
+                _vm.SetStatusKey("palette.drag_release");
+                Logging.Write("palette drag started: " + kind);
+            }
+            _canvas.SetDropTarget(IsOverWorkArea(e.GetPosition(_scroll)));
+            e.Handled = true;
+        };
+        control.PointerReleased += (_, e) =>
+        {
+            if (!pressed) return;
+            bool dropped = dragging; pressed = false; dragging = false;
+            // Координаты берём до отпускания захвата: цель сброса — вся видимая рабочая область.
             var p = e.GetPosition(_canvas);
-            var size = _canvas.Bounds;
-            if (p.X >= 0 && p.Y >= 0 && p.X <= size.Width && p.Y <= size.Height)
-                AddAt(_paletteKind, p.X / _vm.Zoom, p.Y / _vm.Zoom, true);
+            var q = e.GetPosition(_scroll);
+            bool overWork = IsOverWorkArea(q);
+            control.Opacity = 1;
+            control.Cursor = new Cursor(StandardCursorType.Hand);
+            Cursor = new Cursor(StandardCursorType.Arrow);
+            _canvas.SetDropTarget(false);
+            e.Pointer.Capture(null);
+            e.Handled = true;
+            if (!dropped) return;
+            var sz = _canvas.Bounds;
+            Logging.Write("palette drop: " + kind + " accepted=" + overWork + " canvas=" + p.X.ToString("0.#") + "," + p.Y.ToString("0.#") + " canvasSize=" + sz.Width.ToString("0.#") + "x" + sz.Height.ToString("0.#") + " workspace=" + q.X.ToString("0.#") + "," + q.Y.ToString("0.#"));
+            if (overWork)
+            {
+                AddAt(kind, p.X / _vm.Zoom, p.Y / _vm.Zoom, true);
+            }
+            else
+            {
+                _vm.SetStatusKey("palette.hint");
+            }
+        };
+        control.PointerCaptureLost += (_, _) => Reset();
+    }
+
+    /// <summary>Видимая рабочая область над холстом; пустое место вокруг документа тоже принимает блок.</summary>
+    private bool IsOverWorkArea(Point workspacePoint)
+    {
+        double w = _scroll.Viewport.Width > 0 ? _scroll.Viewport.Width : _scroll.Bounds.Width;
+        double h = _scroll.Viewport.Height > 0 ? _scroll.Viewport.Height : _scroll.Bounds.Height;
+        return workspacePoint.X >= 0 && workspacePoint.Y >= 0 && workspacePoint.X <= w && workspacePoint.Y <= h;
+    }
+
+    /// <summary>Выделение карточки в палитре: акцентная рамка и фон, понятные без наведения.</summary>
+    private void SelectPalette(Border control, string kind)
+    {
+        if (!ReferenceEquals(_paletteSelected, control))
+        {
+            if (_paletteSelected is not null)
+            {
+                _paletteSelected.Background = B(_theme.Panel);
+                _paletteSelected.BorderBrush = B(_theme.Line);
+                _paletteSelected.BorderThickness = new Thickness(1);
+            }
+            _paletteSelected = control;
+            control.Background = B(_theme.PanelAlt);
+            control.BorderBrush = B(_theme.Accent);
+            control.BorderThickness = new Thickness(2);
         }
-        _paletteDown = false; _paletteDragging = false;
-        _paletteKind = null;
+        _vm.SetStatusKey("palette.selected", S("kind." + kind));
+    }
+
+    /// <summary>Колесо мыши над холстом масштабирует вокруг точки под курсором.</summary>
+    private void OnCanvasWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (Math.Abs(e.Delta.Y) < 0.001) return;
+        double oldZoom = _vm.Zoom;
+        double newZoom = ViewportMath.ZoomByWheel(oldZoom, e.Delta.Y);
+        e.Handled = true;
+        if (Math.Abs(newZoom - oldZoom) < 0.0001) return;
+        var viewport = e.GetPosition(_scroll);
+        var canvasPoint = e.GetPosition(_canvas);
+        double documentX = canvasPoint.X / oldZoom, documentY = canvasPoint.Y / oldZoom;
+        _vm.SetZoom(newZoom);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_scroll is null || _canvas is null) return;
+            _scroll.Offset = new Vector(
+                ViewportMath.ClampOffset(ViewportMath.ZoomAnchorOffset(documentX, newZoom, viewport.X), _vm.Document.Width * newZoom, _scroll.Viewport.Width),
+                ViewportMath.ClampOffset(ViewportMath.ZoomAnchorOffset(documentY, newZoom, viewport.Y), _vm.Document.Height * newZoom, _scroll.Viewport.Height));
+        }, DispatcherPriority.Background);
+    }
+
+    /// <summary>Средняя кнопка мыши тянет видимую область холста, не меняя документ.</summary>
+    private void PanCanvas(Vector delta)
+    {
+        _scroll.Offset = new Vector(
+            ViewportMath.ClampOffset(_scroll.Offset.X - delta.X, _scroll.Extent.Width, _scroll.Viewport.Width),
+            ViewportMath.ClampOffset(_scroll.Offset.Y - delta.Y, _scroll.Extent.Height, _scroll.Viewport.Height));
     }
 
     private void AddAt(string kind, double x, double y, bool center)
@@ -253,6 +364,7 @@ public sealed class EditorView : Grid, IDisposable
         };
         _vm.AddNode(kind, (center ? x - w / 2 : x) + _vm.Document.Width * 0.12 * 0, (center ? y - h / 2 : y));
         _canvas.Focus();
+        _vm.SetStatusKey("status.added", S("kind." + kind));
         UpdateCounts();
     }
 
@@ -262,8 +374,6 @@ public sealed class EditorView : Grid, IDisposable
         _top = TopLevel.GetTopLevel(this);
         if (_top is not null)
         {
-            _top.AddHandler(InputElement.PointerMovedEvent, OnTopPointerMoved, RoutingStrategies.Tunnel, true);
-            _top.AddHandler(InputElement.PointerReleasedEvent, OnTopPointerReleased, RoutingStrategies.Tunnel, true);
             _top.AddHandler(InputElement.KeyDownEvent, OnTopKeyDown, RoutingStrategies.Tunnel, true);
         }
         Dispatcher.UIThread.Post(Fit, DispatcherPriority.Background);
@@ -273,8 +383,6 @@ public sealed class EditorView : Grid, IDisposable
     {
         if (_top is not null)
         {
-            _top.RemoveHandler(InputElement.PointerMovedEvent, OnTopPointerMoved);
-            _top.RemoveHandler(InputElement.PointerReleasedEvent, OnTopPointerReleased);
             _top.RemoveHandler(InputElement.KeyDownEvent, OnTopKeyDown);
             _top = null;
         }
@@ -346,9 +454,10 @@ public sealed class EditorView : Grid, IDisposable
 
     private void UpdateLinkMode()
     {
-        _linkButton.Content = S(_vm.LinkMode ? "cmd.link_on" : "cmd.link");
         _linkButton.Background = B(_vm.LinkMode ? _theme.Accent : _theme.Panel);
         _linkButton.Foreground = B(_vm.LinkMode ? _theme.AccentText : _theme.Text);
+        _linkIcon.ColorKey = _vm.LinkMode ? "FlAccentTextBrush" : "FlTextBrush";
+        ToolTip.SetTip(_linkButton, S(_vm.LinkMode ? "cmd.link_on" : "cmd.link_tip"));
         _canvas.InvalidateVisual();
     }
 
@@ -466,6 +575,15 @@ public sealed class EditorView : Grid, IDisposable
     {
         panel.Children.Add(SectionTitle(S("kind." + n.Kind)));
         panel.Children.Add(Hint(n.Id));
+        // Главные действия сразу под заголовком: не нужно прокручивать свойства вниз.
+        panel.Children.Add(new TextBlock { Text = S("inspector.actions"), Foreground = B(_theme.Muted), FontSize = 11, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
+        var actions = new WrapPanel { Orientation = Orientation.Horizontal };
+        AddInspectorButton(actions, "cmd.duplicate", () => _vm.DuplicateCommand.Execute(null));
+        AddInspectorButton(actions, "cmd.delete", () => _vm.DeleteCommand.Execute(null));
+        AddInspectorButton(actions, "cmd.front", () => _vm.FrontCommand.Execute(null));
+        AddInspectorButton(actions, "cmd.back", () => _vm.BackCommand.Execute(null));
+        if (n.Kind == "container") AddInspectorButton(actions, "cmd.ungroup", () => _vm.UngroupCommand.Execute(null));
+        panel.Children.Add(actions);
         if (n.Kind != "note" && n.Kind != "badge")
             AddStringField(panel, "field.title", n.Title, v => n.Title = v, false);
         if (n.Kind is "card" or "stage" or "role" or "note")
@@ -479,8 +597,6 @@ public sealed class EditorView : Grid, IDisposable
             AddNumberField(panel, "field.title_size", n.TitleSize, v => n.TitleSize = Math.Clamp(v, 8, 96));
         if (n.Kind is "card" or "stage" or "role" or "note" or "container")
             AddNumberField(panel, "field.body_size", n.BodySize, v => n.BodySize = Math.Clamp(v, 8, 72));
-        AddInspectorButton(panel, "cmd.duplicate", () => _vm.DuplicateCommand.Execute(null));
-        AddInspectorButton(panel, "cmd.delete", () => _vm.DeleteCommand.Execute(null));
     }
 
     private void BuildLinkInspector(StackPanel panel, MapLink link)
@@ -488,28 +604,49 @@ public sealed class EditorView : Grid, IDisposable
         panel.Children.Add(SectionTitle(S("inspector.link")));
         var from = DiagramRenderer.Find(_vm.Document, link.From); var to = DiagramRenderer.Find(_vm.Document, link.To);
         panel.Children.Add(Hint((from?.Title ?? link.From) + "  →  " + (to?.Title ?? link.To)));
+        var actions = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        AddInspectorButton(actions, "cmd.delete", () => _vm.DeleteCommand.Execute(null));
+        panel.Children.Add(actions);
         AddStringField(panel, "field.label", link.Label, v => link.Label = v);
         AddChoice(panel, "field.style", link.Style, "style.", MapKinds.LinkStyles, v => link.Style = v);
         AddChoice(panel, "field.color", link.Color, "accent.", MapKinds.LinkColors, v => link.Color = v);
         AddChoice(panel, "field.from_side", link.FromSide, "side.", MapKinds.Sides, v => link.FromSide = v);
         AddChoice(panel, "field.to_side", link.ToSide, "side.", MapKinds.Sides, v => link.ToSide = v);
-        AddInspectorButton(panel, "cmd.delete", () => _vm.DeleteCommand.Execute(null));
     }
 
     private void BuildMultiInspector(StackPanel panel)
     {
         panel.Children.Add(SectionTitle(F("inspector.multi", _vm.SelectedIds.Count)));
         panel.Children.Add(Hint(S("inspector.multi_hint")));
-        AddInspectorButton(panel, "cmd.align_left", () => _vm.Align("left"));
-        AddInspectorButton(panel, "cmd.align_center", () => _vm.Align("center"));
-        AddInspectorButton(panel, "cmd.group", () => _vm.GroupCommand.Execute(null));
-        AddInspectorButton(panel, "cmd.delete", () => _vm.DeleteCommand.Execute(null));
+        panel.Children.Add(new TextBlock { Text = S("inspector.actions"), Foreground = B(_theme.Muted), FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
+        var actions = new WrapPanel { Orientation = Orientation.Horizontal };
+        AddInspectorButton(actions, "cmd.duplicate", () => _vm.DuplicateCommand.Execute(null));
+        AddInspectorButton(actions, "cmd.delete", () => _vm.DeleteCommand.Execute(null));
+        AddInspectorButton(actions, "cmd.group", () => _vm.GroupCommand.Execute(null));
+        AddInspectorButton(actions, "cmd.front", () => _vm.FrontCommand.Execute(null));
+        AddInspectorButton(actions, "cmd.back", () => _vm.BackCommand.Execute(null));
+        panel.Children.Add(actions);
+        panel.Children.Add(new TextBlock { Text = S("cmd.align_group"), Foreground = B(_theme.Muted), FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
+        var align = new WrapPanel { Orientation = Orientation.Horizontal };
+        foreach (var (key, mode) in new[] { ("cmd.align_left", "left"), ("cmd.align_center", "center"), ("cmd.align_right", "right"), ("cmd.align_top", "top"), ("cmd.align_middle", "middle"), ("cmd.align_bottom", "bottom") })
+            AddInspectorButton(align, key, () => _vm.Align(mode));
+        panel.Children.Add(align);
+        panel.Children.Add(new TextBlock { Text = S("cmd.distribute_group"), Foreground = B(_theme.Muted), FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
+        var distribute = new WrapPanel { Orientation = Orientation.Horizontal };
+        AddInspectorButton(distribute, "cmd.dist_h", () => _vm.Distribute("h"));
+        AddInspectorButton(distribute, "cmd.dist_v", () => _vm.Distribute("v"));
+        panel.Children.Add(distribute);
     }
 
     private void BuildDocumentInspector(StackPanel panel)
     {
         panel.Children.Add(SectionTitle(S("inspector.document")));
         panel.Children.Add(Hint(S("inspector.empty")));
+        panel.Children.Add(new TextBlock { Text = S("inspector.examples"), Foreground = B(_theme.Muted), FontSize = 11, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
+        var examples = new WrapPanel { Orientation = Orientation.Horizontal };
+        AddInspectorButton(examples, "cmd.sample", () => _vm.LoadSampleCommand.Execute(null));
+        AddInspectorButton(examples, "cmd.sample_weather", () => _vm.LoadWeatherCommand.Execute(null));
+        panel.Children.Add(examples);
         AddStringField(panel, "field.doc_title", _vm.Document.Title, v => _vm.Document.Title = v);
         AddStringField(panel, "field.doc_subtitle", _vm.Document.Subtitle, v => _vm.Document.Subtitle = v, true);
         AddStringField(panel, "field.version", _vm.Document.Version, v => _vm.Document.Version = v);
@@ -597,10 +734,10 @@ public sealed class EditorView : Grid, IDisposable
         _vm.RequestSaveAs -= OnRequestSaveAs;
         _vm.RequestExport -= OnRequestExport;
         _vm.RequestFit -= Fit;
+        _canvas.PanRequested -= PanCanvas;
+        _scroll.RemoveHandler(InputElement.PointerWheelChangedEvent, OnCanvasWheel);
         if (_top is not null)
         {
-            _top.RemoveHandler(InputElement.PointerMovedEvent, OnTopPointerMoved);
-            _top.RemoveHandler(InputElement.PointerReleasedEvent, OnTopPointerReleased);
             _top.RemoveHandler(InputElement.KeyDownEvent, OnTopKeyDown);
             _top = null;
         }
