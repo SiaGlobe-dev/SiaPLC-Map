@@ -812,12 +812,15 @@ public sealed class EditorView : Grid, IDisposable
         if (n.Kind is "container" or "card" or "stage" or "role")
             AddStringField(panel, "field.badge", n.Badge, v => n.Badge = v);
         AddChoice(panel, "field.accent", n.Accent, "accent.", MapKinds.Accents, v => n.Accent = v);
-        if (n.Kind is not ("note" or "badge"))
+        if (n.Kind != "note")
             AddFontSizeStepper(panel, "field.title_size", FontSizing.EffectiveTitle(n), FontSizing.MinSize, FontSizing.TitleMax,
                 v => n.TitleSize = Math.Clamp(v, FontSizing.MinSize, FontSizing.TitleMax));
         if (n.Kind is "card" or "stage" or "role" or "note")
             AddFontSizeStepper(panel, "field.body_size", FontSizing.EffectiveBody(n), FontSizing.MinSize, FontSizing.BodyMax,
                 v => n.BodySize = Math.Clamp(v, FontSizing.MinSize, FontSizing.BodyMax));
+        if (n.Kind is "card" or "stage" or "role" or "container")
+            AddFontSizeStepper(panel, n.Kind == "container" ? "field.badge_size" : "field.label_size", FontSizing.EffectiveLabel(n), FontSizing.MinSize, FontSizing.LabelMax,
+                v => n.LabelSize = Math.Clamp(v, FontSizing.MinSize, FontSizing.LabelMax));
     }
 
     /// <summary>Свойства универсальной FBD-карточки: название уже выше, здесь выводы, подписи и размер.</summary>
@@ -835,6 +838,8 @@ public sealed class EditorView : Grid, IDisposable
         AddNumberStepper(panel, "field.fbd_right_pins", FbdSettings.RightPins(n), 0, FbdSettings.MaxPins, 1, "", v => { n.FbdRightPins = (int)Math.Round(v); GeometryChanged(); });
         AddNumberStepper(panel, "field.fbd_pin_radius", FbdSettings.PinRadius(n), FbdSettings.MinPinRadius, FbdSettings.MaxPinRadius, 1, " мм", v => { n.FbdPinRadius = Math.Round(v); GeometryChanged(); });
         AddNumberStepper(panel, "field.fbd_pin_spacing", FbdSettings.PinSpacing(n), FbdSettings.MinPinSpacing(n), FbdSettings.MaxPinSpacing(n), 1, " мм", v => { n.FbdPinSpacing = FbdSettings.ClampPinSpacing(n, Math.Round(v)); GeometryChanged(); });
+        AddFontSizeStepper(panel, "field.fbd_label_size", FontSizing.EffectiveLabel(n), FontSizing.MinSize, FontSizing.LabelMax,
+            v => n.LabelSize = Math.Clamp(v, FontSizing.MinSize, FontSizing.LabelMax));
         AddStringField(panel, "field.fbd_left_labels", n.FbdLeftLabels ?? "", v => n.FbdLeftLabels = v, true);
         AddStringField(panel, "field.fbd_right_labels", n.FbdRightLabels ?? "", v => n.FbdRightLabels = v, true);
         AddNumberStepper(panel, "field.block_width", n.W, FbdSettings.MinWidth, FbdSettings.MaxWidth, 10, " мм", v => _vm.ResizeNode(n, n.X, n.Y, v, n.H));
@@ -901,6 +906,8 @@ public sealed class EditorView : Grid, IDisposable
         AddInspectorButton(actions, "cmd.delete", () => _vm.DeleteCommand.Execute(null));
         panel.Children.Add(actions);
         AddStringField(panel, "field.label", link.Label, v => link.Label = v);
+        AddFontSizeStepper(panel, "field.link_label_size", FontSizing.EffectiveLinkLabel(link), FontSizing.MinSize, FontSizing.LabelMax,
+            v => link.LabelSize = Math.Clamp(v, FontSizing.MinSize, FontSizing.LabelMax));
         AddChoice(panel, "field.style", link.Style, "style.", MapKinds.LinkStyles, v => link.Style = v);
         AddChoice(panel, "field.color", link.Color, "accent.", MapKinds.LinkColors, v => link.Color = v);
         AddLinkThicknessChoice(panel);

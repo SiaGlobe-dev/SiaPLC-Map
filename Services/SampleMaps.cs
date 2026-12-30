@@ -402,19 +402,19 @@ public static class SampleMaps
         doc.Nodes.Add(new MapNode
         {
             Id = "demo-fbd1", Kind = "fbd", X = 720, Y = 915, W = 440, H = 280, Accent = "orange",
-            Title = "ЖАРА", TitleSize = 40, FbdLeftPins = 3, FbdRightPins = 1, FbdPinRadius = 10, FbdPinSpacing = 96,
+            Title = "ЖАРА", TitleSize = 40, FbdLeftPins = 3, FbdRightPins = 1, FbdPinRadius = 10, FbdPinSpacing = 96, LabelSize = 13,
             FbdLeftLabels = "Температура\nПорог 30°\nГистерезис", FbdRightLabels = "Жарко",
         });
         doc.Nodes.Add(new MapNode
         {
             Id = "demo-fbd2", Kind = "fbd", X = 720, Y = 1225, W = 440, H = 260, Accent = "blue",
-            Title = "СУХО", TitleSize = 40, FbdLeftPins = 3, FbdRightPins = 1, FbdPinRadius = 16, FbdPinSpacing = 64,
+            Title = "СУХО", TitleSize = 40, FbdLeftPins = 3, FbdRightPins = 1, FbdPinRadius = 16, FbdPinSpacing = 64, LabelSize = 15,
             FbdLeftLabels = "Влажность\nПорог 40%\nПочва", FbdRightLabels = "Сухо",
         });
         doc.Nodes.Add(new MapNode
         {
             Id = "demo-fbd3", Kind = "fbd", X = 1480, Y = 970, W = 520, H = 420, Accent = "green",
-            Title = "ПОЛИВ", TitleSize = 42, FbdLeftPins = 4, FbdRightPins = 1, FbdPinRadius = 14, FbdPinSpacing = 104,
+            Title = "ПОЛИВ", TitleSize = 42, FbdLeftPins = 4, FbdRightPins = 1, FbdPinRadius = 14, FbdPinSpacing = 104, LabelSize = 16,
             FbdLeftLabels = "Жарко\nСухо\nНет дождя\nРучной пуск", FbdRightLabels = "Насос",
         });
 
@@ -465,7 +465,7 @@ public static class SampleMaps
         doc.Links.Add(new MapLink
         {
             Id = "demo-link-pump", From = "demo-fbd3", To = "demo-actuator", FromSide = "right", ToSide = "left",
-            FromPin = 0, Color = "green",
+            FromPin = 0, Color = "green", Label = "насос", LabelSize = 16,
         });
         return doc;
     }

@@ -181,13 +181,17 @@ public static class SelfTest
         var titleProbe = new MapNode { Kind = "container" };
         if (FontSizing.EffectiveTitle(titleProbe) != 32 || FontSizing.EffectiveTitle(new MapNode { Kind = "chip" }) != 15
             || FontSizing.EffectiveTitle(new MapNode { Kind = "heading" }) != 17 || FontSizing.EffectiveTitle(new MapNode { Kind = "card" }) != 19
-            || FontSizing.EffectiveTitle(new MapNode { Kind = "card", TitleSize = 23 }) != 23 || FontSizing.EffectiveBody(titleProbe) != 16)
+            || FontSizing.EffectiveTitle(new MapNode { Kind = "badge" }) != 14 || FontSizing.EffectiveTitle(new MapNode { Kind = "card", TitleSize = 23 }) != 23 || FontSizing.EffectiveBody(titleProbe) != 16
+            || FontSizing.EffectiveLabel(new MapNode { Kind = "fbd" }) != 12 || FontSizing.EffectiveLabel(new MapNode { Kind = "container" }) != 13
+            || FontSizing.EffectiveLabel(new MapNode { Kind = "card" }) != 12 || FontSizing.EffectiveLabel(new MapNode { Kind = "fbd", LabelSize = 17 }) != 17
+            || FontSizing.EffectiveLinkLabel(new MapLink()) != 13 || FontSizing.EffectiveLinkLabel(new MapLink { LabelSize = 19 }) != 19)
             throw new Exception("effective font size defaults");
         if (FontSizing.StepSize(15, 1, FontSizing.MinSize, FontSizing.TitleMax) != 16 || FontSizing.StepSize(15, -1, FontSizing.MinSize, FontSizing.TitleMax) != 14
             || FontSizing.StepSize(8, -1, FontSizing.MinSize, FontSizing.TitleMax) != 8 || FontSizing.StepSize(96, 1, FontSizing.MinSize, FontSizing.TitleMax) != 96
             || FontSizing.StepSize(72, 1, FontSizing.MinSize, FontSizing.BodyMax) != 72)
             throw new Exception("font size stepper step/bounds");
         Ok("font_size_stepper_step_bounds");
+        Ok("label_font_settings_fbd_footer_badge_link");
 
         // Новый холст состоит только из обычных редактируемых карточек; очистка отменяется.
         var fresh = new MapViewModel();
@@ -387,7 +391,8 @@ public static class SelfTest
         var demoRoundtrip = MapStorage.Load(demoPath);
         var demoFbdAgain = demoRoundtrip.Nodes.First(n => n.Id == "demo-fbd2");
         if (demoRoundtrip.Width != 3000 || demoRoundtrip.Height != 2000 || demoFbdAgain.FbdLeftPins != 3 || demoFbdAgain.FbdRightPins != 1 || demoFbdAgain.FbdPinRadius != 16 || FbdSettings.PinRadius(demoFbdAgain) != 16
-            || demoFbdAgain.FbdPinSpacing != 64 || FbdSettings.PinSpacing(demoFbdAgain) != 64
+            || demoFbdAgain.FbdPinSpacing != 64 || FbdSettings.PinSpacing(demoFbdAgain) != 64 || demoFbdAgain.LabelSize != 15
+            || demoRoundtrip.Links.First(l => l.Id == "demo-link-pump").LabelSize != 16
             || demoFbdAgain.FbdLeftLabels != "Влажность\nПорог 40%\nПочва" || demoFbdAgain.Title != "СУХО" || demoFbdAgain.W != 440 || demoFbdAgain.H != 260
             || demoRoundtrip.Links.Count(l => l.FromPin is not null) != 3 || demoRoundtrip.Links.Count(l => l.ToPin is not null) != 5
             || demoRoundtrip.Nodes.Any(n => n.Title is "ДОЖДЬ" or "ГРОЗА" or "РАДУГА") == false)

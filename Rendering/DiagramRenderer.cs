@@ -503,9 +503,9 @@ public static class DiagramRenderer
                 ctx.DrawText(Text(n.Title, Face(t, true), size, titleBrush), new Point(tx, ty));
                 if (!string.IsNullOrWhiteSpace(n.Badge))
                 {
-                    var b = Text(n.Badge, Face(t, true), 13, titleBrush);
-                    double bw = b.Width + 34, bh = 34;
-                    var br = new Rect(n.X + n.W - bw - 28, n.Y + 28, bw, bh);
+                    var b = Text(n.Badge, Face(t, true), FontSizing.EffectiveLabel(n), titleBrush);
+                    double bw = b.Width + 34, bh = Math.Max(34, b.Height + 12);
+                    var br = new Rect(n.X + n.W - bw - 28, n.Y + 45 - bh / 2, bw, bh);
                     ctx.DrawRectangle(soft, null, new RoundedRect(br, bh / 2));
                     ctx.DrawText(b, new Point(br.X + 17, br.Y + (bh - b.Height) / 2));
                 }
@@ -559,12 +559,16 @@ public static class DiagramRenderer
                 double ts = n.TitleSize > 0 ? n.TitleSize : 24;
                 ctx.DrawText(Text(n.Title, Face(t, true), ts, textBrush), new Point(tx, n.Y + 21));
                 double by = n.Y + 21 + ts * 1.52;
-                double limit = n.Y + n.H - (string.IsNullOrWhiteSpace(n.Footer) ? 16 : 36);
+                double labelSize = FontSizing.EffectiveLabel(n);
+                double limit = n.Y + n.H - (string.IsNullOrWhiteSpace(n.Footer) ? 16 : Math.Max(36, labelSize * 1.25 + 16));
                 double bs = n.BodySize > 0 ? n.BodySize : 16;
                 bs = FitSize(n.Body, t, bs, tw, limit - by, 1.43);
                 DrawBlockText(ctx, n.Body, Face(t), bs, textBrush, tx, by, tw, 1.43, limit);
                 if (!string.IsNullOrWhiteSpace(n.Footer))
-                    ctx.DrawText(Text(n.Footer, Face(t, true), 11.5, titleBrush), new Point(tx, n.Y + n.H - 27));
+                {
+                    var footer = Text(n.Footer, Face(t, true), labelSize, titleBrush);
+                    ctx.DrawText(footer, new Point(tx, n.Y + n.H - 12 - footer.Height));
+                }
                 break;
             }
             case "arrow":
@@ -619,11 +623,15 @@ public static class DiagramRenderer
                 ctx.DrawText(Text(n.Title, titleFace, ts, titleBrush), new Point(tx, ty));
                 double bs = n.BodySize > 0 ? n.BodySize : 16;
                 double by = ty + ts * 1.55 + 6;
-                double limit = n.Y + n.H - (string.IsNullOrWhiteSpace(n.Footer) ? 4 : 36);
+                double labelSize = FontSizing.EffectiveLabel(n);
+                double limit = n.Y + n.H - (string.IsNullOrWhiteSpace(n.Footer) ? 4 : Math.Max(36, labelSize * 1.25 + 16));
                 bs = FitSize(n.Body, t, bs, tw, limit - by, 1.44);
                 DrawBlockText(ctx, n.Body, Face(t), bs, textBrush, tx, by, tw, 1.44, limit);
                 if (!string.IsNullOrWhiteSpace(n.Footer))
-                    ctx.DrawText(Text(n.Footer, Face(t, true), 11.5, titleBrush), new Point(tx, n.Y + n.H - 28));
+                {
+                    var footer = Text(n.Footer, Face(t, true), labelSize, titleBrush);
+                    ctx.DrawText(footer, new Point(tx, n.Y + n.H - 13 - footer.Height));
+                }
                 break;
             }
         }
@@ -645,6 +653,7 @@ public static class DiagramRenderer
         double lead = Math.Min(Math.Max(24, n.W * 0.2), 44);
         var pinPen = new Pen(pinBrush, FbdSettings.PinStroke, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
         double pinRadius = FbdSettings.PinRadius(n);
+        double pinLabelSize = FontSizing.EffectiveLabel(n);
         int leftCount = FbdSettings.LeftPins(n), rightCount = FbdSettings.RightPins(n);
 
         void DrawPins(int count, string? labels, bool left)
@@ -660,7 +669,7 @@ public static class DiagramRenderer
                 ctx.DrawEllipse(Solid(t.Bg), new Pen(accent, FbdSettings.PinStroke), new Point(edgeX, y), pinRadius, pinRadius);
                 string caption = FbdSettings.LabelAt(labels, i);
                 if (string.IsNullOrWhiteSpace(caption)) continue;
-                var ft = Text(caption, Face(t, true), 12, new SolidColorBrush(c));
+                var ft = Text(caption, Face(t, true), pinLabelSize, new SolidColorBrush(c));
                 double tx = left ? endX + 10 : endX - 10 - ft.Width;
                 ctx.DrawText(ft, new Point(tx, y - ft.Height / 2));
             }
@@ -770,7 +779,7 @@ public static class DiagramRenderer
         if (!string.IsNullOrWhiteSpace(link.Label))
         {
             var face = Face(t, true);
-            var ft = Text(link.Label, face, 13, brush);
+            var ft = Text(link.Label, face, FontSizing.EffectiveLinkLabel(link), brush);
             double total = 0;
             for (int i = 0; i + 1 < pts.Count; i++) total += Math.Sqrt(Math.Pow(pts[i + 1].X - pts[i].X, 2) + Math.Pow(pts[i + 1].Y - pts[i].Y, 2));
             double want = total / 2, acc = 0; Point mid = pts[0];

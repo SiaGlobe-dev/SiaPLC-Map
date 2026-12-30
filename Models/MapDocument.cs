@@ -34,6 +34,8 @@ public sealed class MapNode
     public string Accent { get; set; } = "orange";
     public double TitleSize { get; set; }
     public double BodySize { get; set; }
+    /// <summary>Размер подписей контактов FBD, подвала карточки или бейджа контейнера; 0 — по умолчанию.</summary>
+    public double LabelSize { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FbdLeftPins { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FbdRightPins { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? FbdPinRadius { get; set; }
@@ -55,6 +57,8 @@ public sealed class MapLink
     public string Color { get; set; } = "orange";
     public string FromSide { get; set; } = "auto";
     public string ToSide { get; set; } = "auto";
+    /// <summary>Размер текста подписи на линии; 0 — стандартные 13 px.</summary>
+    public double LabelSize { get; set; }
     /// <summary>Номер вывода FBD на выбранной стороне; null — обычная привязка к стороне блока.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FromPin { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? ToPin { get; set; }
