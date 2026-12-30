@@ -54,6 +54,8 @@ public sealed class EditorView : Grid, IDisposable
     private TopLevel? _top;
     private bool _suppress;
     private int _inspectorGeneration;
+    private int _numericPointerHolds;
+    private bool _pendingInspectorRefresh;
 
     private IBrush B(string hex) => new SolidColorBrush(Color.Parse(hex));
     private string S(string key) => MapStrings.Instance.Get(key);
@@ -727,7 +729,7 @@ public sealed class EditorView : Grid, IDisposable
                 HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
             };
             ToolTip.SetTip(b, S(tipKey));
-            b.Click += (_, _) => { try { onClick(); } catch (Exception ex) { Error(ex); } };
+            AttachAutoRepeat(b, onClick);
             row.Children.Add(b);
             return b;
         }
@@ -761,6 +763,86 @@ public sealed class EditorView : Grid, IDisposable
         row.Children.Add(valueText);
         plus = MakeButton("+", "field.number_larger", () => Step(step));
         Refresh();
+    }
+
+    /// <summary>
+    /// Краткое нажатие — один шаг. Удержание сначала ждёт, затем повторяет шаг всё быстрее.
+    /// Обычный Click остаётся для клавиатуры; после указателя его не выполняем второй раз.
+    /// </summary>
+    private void AttachAutoRepeat(Button button, Action action)
+    {
+        bool held = false, pointerGesture = false;
+        int repeats = 0;
+        DispatcherTimer? timer = null;
+        void Fire() { try { action(); } catch (Exception ex) { Error(ex); } }
+        void StopHold()
+        {
+            if (timer is not null) { timer.Stop(); timer = null; }
+            if (!held) return;
+            held = false;
+            EndNumericHold();
+        }
+        button.Click += (_, _) =>
+        {
+            // Click от указателя уже обработан на PointerPressed; пропускаем его независимо
+            // от порядка, в котором Avalonia поднимает Released и Click внутри Button.
+            if (pointerGesture) { pointerGesture = false; return; }
+            Fire();
+        };
+        button.PointerPressed += (_, e) =>
+        {
+            if (!button.IsEnabled || !e.GetCurrentPoint(button).Properties.IsLeftButtonPressed) return;
+            pointerGesture = true;
+            repeats = 0;
+            if (!held) { held = true; BeginNumericHold(); }
+            Fire();
+            timer?.Stop();
+            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(HoldRepeat.InitialDelayMs) };
+            timer.Tick += (_, _) =>
+            {
+                if (!held) { timer?.Stop(); return; }
+                repeats++;
+                Fire();
+                if (!button.IsEnabled) { StopHold(); pointerGesture = false; return; }
+                if (timer is not null) timer.Interval = TimeSpan.FromMilliseconds(HoldRepeat.IntervalAfter(repeats));
+            };
+            timer.Start();
+        };
+        button.PointerReleased += (_, _) =>
+        {
+            if (!held) return;
+            StopHold();
+            // Если Click ещё не пришёл, он увидит pointerGesture=true и будет пропущен.
+            // После завершения события снова разрешаем обычный клавиатурный Click.
+            Dispatcher.UIThread.Post(() => pointerGesture = false, DispatcherPriority.Background);
+        };
+        button.PointerCaptureLost += (_, _) =>
+        {
+            if (held) StopHold();
+            Dispatcher.UIThread.Post(() => pointerGesture = false, DispatcherPriority.Background);
+        };
+    }
+
+    private void BeginNumericHold() => _numericPointerHolds++;
+
+    /// <summary>Во время удержания не заменяем панель: иначе кнопка исчезнет под курсором и повтор оборвётся.</summary>
+    private void EndNumericHold()
+    {
+        if (_numericPointerHolds > 0) _numericPointerHolds--;
+        if (_numericPointerHolds == 0) FlushInspectorRefresh();
+    }
+
+    private void ScheduleInspectorRefresh()
+    {
+        _pendingInspectorRefresh = true;
+        if (_numericPointerHolds == 0) FlushInspectorRefresh();
+    }
+
+    private void FlushInspectorRefresh()
+    {
+        if (!_pendingInspectorRefresh) return;
+        _pendingInspectorRefresh = false;
+        Dispatcher.UIThread.Post(RebuildInspector, DispatcherPriority.Background);
     }
 
     private void AddChoice(Panel panel, string labelKey, string current, string prefix, string[] keys, Action<string> apply)
@@ -820,7 +902,7 @@ public sealed class EditorView : Grid, IDisposable
                     if (isFbd && n.FbdTitleOffsetY is not null)
                     {
                         n.FbdTitleOffsetY = FbdSettings.ClampTitleOffset(n, n.FbdTitleOffsetY.Value);
-                        Dispatcher.UIThread.Post(RebuildInspector, DispatcherPriority.Background);
+                        ScheduleInspectorRefresh();
                     }
                 });
         if (n.Kind is "card" or "stage" or "role" or "note")
@@ -840,7 +922,7 @@ public sealed class EditorView : Grid, IDisposable
         void GeometryChanged()
         {
             if (n.FbdPinSpacing is not null) n.FbdPinSpacing = FbdSettings.ClampPinSpacing(n, n.FbdPinSpacing.Value);
-            Dispatcher.UIThread.Post(RebuildInspector, DispatcherPriority.Background);
+            ScheduleInspectorRefresh();
         }
         AddNumberStepper(panel, "field.fbd_left_pins", FbdSettings.LeftPins(n), 0, FbdSettings.MaxPins, 1, "", v => { n.FbdLeftPins = (int)Math.Round(v); GeometryChanged(); });
         AddNumberStepper(panel, "field.fbd_right_pins", FbdSettings.RightPins(n), 0, FbdSettings.MaxPins, 1, "", v => { n.FbdRightPins = (int)Math.Round(v); GeometryChanged(); });
@@ -873,7 +955,7 @@ public sealed class EditorView : Grid, IDisposable
                 HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
             };
             ToolTip.SetTip(b, S(tipKey));
-            b.Click += (_, _) => { try { onClick(); } catch (Exception ex) { Error(ex); } };
+            AttachAutoRepeat(b, onClick);
             row.Children.Add(b);
             return b;
         }

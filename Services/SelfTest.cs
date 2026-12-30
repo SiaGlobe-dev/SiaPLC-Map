@@ -192,6 +192,17 @@ public static class SelfTest
             throw new Exception("font size stepper step/bounds");
         Ok("font_size_stepper_step_bounds");
         Ok("label_font_settings_fbd_footer_badge_link");
+        if (HoldRepeat.InitialDelayMs < 200 || HoldRepeat.FirstIntervalMs <= HoldRepeat.MinimumIntervalMs
+            || HoldRepeat.IntervalAfter(0) != HoldRepeat.FirstIntervalMs || HoldRepeat.IntervalAfter(1) >= HoldRepeat.IntervalAfter(0)
+            || HoldRepeat.IntervalAfter(100) != HoldRepeat.MinimumIntervalMs)
+            throw new Exception("hold repeat timing");
+        int repeatCount = 0, elapsedMs = HoldRepeat.InitialDelayMs;
+        while (elapsedMs <= 2000)
+        {
+            elapsedMs += HoldRepeat.IntervalAfter(++repeatCount);
+        }
+        if (repeatCount < 20) throw new Exception("hold repeat accelerates too slowly: " + repeatCount);
+        Ok("hold_repeat_timed_acceleration");
 
         // Новый холст состоит только из обычных редактируемых карточек; очистка отменяется.
         var fresh = new MapViewModel();
