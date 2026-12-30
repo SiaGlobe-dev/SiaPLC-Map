@@ -417,7 +417,8 @@ public sealed class EditorView : Grid, IDisposable
         {
             "container" => (520d, 330d), "heading" => (500d, 30d), "chip" => (180d, 36d), "badge" => (140d, 34d),
             "note" => (320d, 70d), "role" => (300d, 150d), "stage" => (260d, 170d),
-            "arrow" => (260d, 64d), "fbd-and" => (180d, 120d), "fbd-or" => (180d, 120d), "fbd-not" => (150d, 120d),
+            "arrow" => (260d, 64d), "fbd" => (220d, 140d),
+            "fbd-and" => (180d, 120d), "fbd-or" => (180d, 120d), "fbd-not" => (150d, 120d),
             _ => (280d, 150d),
         };
         _vm.AddNode(kind, (center ? x - w / 2 : x) + _vm.Document.Width * 0.12 * 0, (center ? y - h / 2 : y));
@@ -729,8 +730,10 @@ public sealed class EditorView : Grid, IDisposable
         AddInspectorButton(actions, "cmd.back", () => _vm.BackCommand.Execute(null));
         if (n.Kind == "container") AddInspectorButton(actions, "cmd.ungroup", () => _vm.UngroupCommand.Execute(null));
         panel.Children.Add(actions);
+        bool isFbd = n.Kind is "fbd" or "fbd-and" or "fbd-or" or "fbd-not";
         if (n.Kind != "note" && n.Kind != "badge")
-            AddStringField(panel, "field.title", n.Title, v => n.Title = v, false);
+            AddStringField(panel, isFbd ? "field.fbd_name" : "field.title", n.Title, v => n.Title = v, false);
+        if (isFbd) BuildFbdInspector(panel, n);
         if (n.Kind is "card" or "stage" or "role" or "note")
             AddStringField(panel, "field.body", n.Body, v => n.Body = v, true);
         if (n.Kind is "card" or "stage" or "role")
@@ -744,6 +747,19 @@ public sealed class EditorView : Grid, IDisposable
         if (n.Kind is "card" or "stage" or "role" or "note")
             AddFontSizeStepper(panel, "field.body_size", FontSizing.EffectiveBody(n), FontSizing.MinSize, FontSizing.BodyMax,
                 v => n.BodySize = Math.Clamp(v, FontSizing.MinSize, FontSizing.BodyMax));
+    }
+
+    /// <summary>Свойства универсальной FBD-карточки: название уже выше, здесь выводы, подписи и размер.</summary>
+    private void BuildFbdInspector(StackPanel panel, MapNode n)
+    {
+        panel.Children.Add(new TextBlock { Text = S("inspector.fbd"), Foreground = B(_theme.Text), FontSize = 13, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
+        panel.Children.Add(Hint(S("inspector.fbd_hint")));
+        AddNumberField(panel, "field.fbd_left_pins", FbdSettings.LeftPins(n), v => n.FbdLeftPins = (int)Math.Clamp(Math.Round(v), 0, FbdSettings.MaxPins));
+        AddNumberField(panel, "field.fbd_right_pins", FbdSettings.RightPins(n), v => n.FbdRightPins = (int)Math.Clamp(Math.Round(v), 0, FbdSettings.MaxPins));
+        AddStringField(panel, "field.fbd_left_labels", n.FbdLeftLabels ?? "", v => n.FbdLeftLabels = v, true);
+        AddStringField(panel, "field.fbd_right_labels", n.FbdRightLabels ?? "", v => n.FbdRightLabels = v, true);
+        AddNumberField(panel, "field.block_width", n.W, v => { double w = Math.Clamp(Math.Round(v), FbdSettings.MinWidth, FbdSettings.MaxWidth); _vm.ResizeNode(n, n.X, n.Y, w, n.H); });
+        AddNumberField(panel, "field.block_height", n.H, v => { double h = Math.Clamp(Math.Round(v), FbdSettings.MinHeight, FbdSettings.MaxHeight); _vm.ResizeNode(n, n.X, n.Y, n.W, h); });
     }
 
     /// <summary>Размер шрифта в свойствах: кнопки − и +, между ними текущее значение в px.</summary>
@@ -808,8 +824,8 @@ public sealed class EditorView : Grid, IDisposable
         AddStringField(panel, "field.label", link.Label, v => link.Label = v);
         AddChoice(panel, "field.style", link.Style, "style.", MapKinds.LinkStyles, v => link.Style = v);
         AddChoice(panel, "field.color", link.Color, "accent.", MapKinds.LinkColors, v => link.Color = v);
-        AddChoice(panel, "field.from_side", link.FromSide, "side.", MapKinds.Sides, v => link.FromSide = v);
-        AddChoice(panel, "field.to_side", link.ToSide, "side.", MapKinds.Sides, v => link.ToSide = v);
+        AddChoice(panel, "field.from_side", link.FromSide, "side.", MapKinds.Sides, v => { link.FromSide = v; link.FromPin = null; });
+        AddChoice(panel, "field.to_side", link.ToSide, "side.", MapKinds.Sides, v => { link.ToSide = v; link.ToPin = null; });
     }
 
     private void BuildMultiInspector(StackPanel panel)

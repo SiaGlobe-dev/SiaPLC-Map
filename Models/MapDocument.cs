@@ -1,4 +1,5 @@
 /* MIT License · Copyright (c) 2026 Elena Me · SiaPLC-Map (SiaGlobe, SiaPLC) · Source: https://siaplc.ru · MANIFEST-CODE-MIT */
+using System.Text.Json.Serialization;
 namespace SiaPLC.Map.Models;
 
 /// <summary>Документ тематической схемы. Только данные, без привязки к UI и без кода.</summary>
@@ -31,6 +32,10 @@ public sealed class MapNode
     public string Accent { get; set; } = "orange";
     public double TitleSize { get; set; }
     public double BodySize { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FbdLeftPins { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FbdRightPins { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FbdLeftLabels { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FbdRightLabels { get; set; }
     public List<string> Children { get; set; } = new();
 }
 
@@ -45,13 +50,17 @@ public sealed class MapLink
     public string Color { get; set; } = "orange";
     public string FromSide { get; set; } = "auto";
     public string ToSide { get; set; } = "auto";
+    /// <summary>Номер вывода FBD на выбранной стороне; null — обычная привязка к стороне блока.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FromPin { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? ToPin { get; set; }
 }
 
 public static class MapKinds
 {
     /// <summary>Готовые графические элементы для схемы: указатель и имитации блоков FBD без исполняемой логики.</summary>
-    public static readonly string[] Elements = { "arrow", "fbd-and", "fbd-or", "fbd-not" };
-    public static readonly string[] Node = { "card", "role", "stage", "container", "heading", "note", "chip", "badge", "arrow", "fbd-and", "fbd-or", "fbd-not" };
+    public static readonly string[] Elements = { "arrow", "fbd" };
+    // Старые fbd-and/fbd-or/fbd-not остаются читаемыми для совместимости, но в палитре только один FBD.
+    public static readonly string[] Node = { "card", "role", "stage", "container", "heading", "note", "chip", "badge", "arrow", "fbd", "fbd-and", "fbd-or", "fbd-not" };
     public static readonly string[] Containers = { "container" };
     public static readonly string[] Accents = { "orange", "blue", "green", "red", "purple", "muted" };
     public static readonly string[] LinkColors = { "orange", "blue", "green", "red", "muted" };

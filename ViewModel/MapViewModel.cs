@@ -22,6 +22,8 @@ public sealed class MapViewModel
     public bool Dirty { get; private set; }
     public bool LinkMode { get; private set; }
     public string? PendingLinkSource { get; private set; }
+    public string? PendingLinkSide { get; private set; }
+    public int? PendingLinkPin { get; private set; }
     public double Zoom { get; private set; } = 0.72;
     public string Status => _statusKey is null ? _statusText : MapStrings.Instance.Format(_statusKey, _statusArgs);
     public bool CanUndo => _undo.Count > 0;
@@ -145,7 +147,7 @@ public sealed class MapViewModel
     private void Restore(string json)
     {
         Document = MapStorage.Deserialize(json) ?? Document;
-        SelectedIds.Clear(); SelectedLinkId = null; PendingLinkSource = null;
+        SelectedIds.Clear(); SelectedLinkId = null; ClearPendingLink();
     }
 
     public void SetZoom(double z)
@@ -197,7 +199,7 @@ public sealed class MapViewModel
         BeginGesture();
         Document.Nodes.Clear();
         Document.Links.Clear();
-        SelectedIds.Clear(); SelectedLinkId = null; PendingLinkSource = null;
+        SelectedIds.Clear(); SelectedLinkId = null; ClearPendingLink();
         if (LinkMode) { LinkMode = false; LinkModeChanged?.Invoke(); }
         EndGesture();
         SelectionChanged?.Invoke();
@@ -221,7 +223,7 @@ public sealed class MapViewModel
     public void LoadDocument(MapDocument doc, string? path)
     {
         Document = doc; _undo.Clear(); _redo.Clear(); _gestureBefore = null; FilePath = path; Dirty = false;
-        LinkMode = false; PendingLinkSource = null;
+        LinkMode = false; ClearPendingLink();
         ClearSelectionCore();
         LinkModeChanged?.Invoke(); NotifyStructure(); SelectionChanged?.Invoke();
     }
@@ -285,39 +287,59 @@ public sealed class MapViewModel
 
     public void SetLinkMode(bool on)
     {
-        LinkMode = on; PendingLinkSource = null;
+        LinkMode = on; ClearPendingLink();
         LinkModeChanged?.Invoke();
         SetStatusKey(on ? "status.link" : "status.ready"); Changed?.Invoke();
     }
 
-    /// <summary>Двойной клик по исходной карточке: она становится началом будущей стрелки.</summary>
-    public bool BeginLinkFrom(string id)
+    private void ClearPendingLink() { PendingLinkSource = null; PendingLinkSide = null; PendingLinkPin = null; }
+
+    /// <summary>Исходная карточка и, для FBD, конкретный круглый вывод на её стороне.</summary>
+    public bool BeginLinkFrom(string id, string? side = null, int? pin = null)
     {
-        if (!Document.Nodes.Any(n => n.Id == id)) return false;
-        LinkMode = true; PendingLinkSource = id;
+        var node = Document.Nodes.FirstOrDefault(n => n.Id == id);
+        if (node is null) return false;
+        if (side is not null && pin is not null && FbdSettings.IsFbdKind(node.Kind))
+        {
+            int count = side == "left" ? FbdSettings.LeftPins(node) : side == "right" ? FbdSettings.RightPins(node) : 0;
+            if (pin < 0 || pin >= count) return false;
+        }
+        else { side = null; pin = null; }
+        LinkMode = true; PendingLinkSource = id; PendingLinkSide = side; PendingLinkPin = pin;
         LinkModeChanged?.Invoke();
         SetStatusKey("status.link_target");
         Changed?.Invoke();
         return true;
     }
 
-    public void LinkClick(string id)
+    public void LinkClick(string id, string? side = null, int? pin = null)
     {
+        var target = Document.Nodes.FirstOrDefault(n => n.Id == id);
+        if (target is null) return;
+        if (side is not null && pin is not null && FbdSettings.IsFbdKind(target.Kind))
+        {
+            int count = side == "left" ? FbdSettings.LeftPins(target) : side == "right" ? FbdSettings.RightPins(target) : 0;
+            if (pin < 0 || pin >= count) { side = null; pin = null; }
+        }
+        else { side = null; pin = null; }
         if (PendingLinkSource is null)
         {
-            PendingLinkSource = id; SetStatusKey("status.link_target"); Changed?.Invoke(); return;
+            PendingLinkSource = id; PendingLinkSide = side; PendingLinkPin = pin;
+            SetStatusKey("status.link_target"); Changed?.Invoke(); return;
         }
         if (PendingLinkSource == id) { SetStatusKey("status.link_same"); return; }
         string from = PendingLinkSource, to = id;
-        PendingLinkSource = null;
-        var existing = Document.Links.FirstOrDefault(l => l.From == from && l.To == to);
+        string fromSide = PendingLinkSide ?? "auto", toSide = side ?? "auto";
+        int? fromPin = PendingLinkPin, toPin = pin;
+        ClearPendingLink();
+        var existing = Document.Links.FirstOrDefault(l => l.From == from && l.To == to && l.FromSide == fromSide && l.ToSide == toSide && l.FromPin == fromPin && l.ToPin == toPin);
         if (existing is not null) { SelectLink(existing.Id); SetLinkMode(false); return; }
         string lid = UniqueId("l");
-        Change(() => Document.Links.Add(new MapLink { Id = lid, From = from, To = to, Color = "orange", Style = "solid" }));
+        Change(() => Document.Links.Add(new MapLink { Id = lid, From = from, To = to, FromSide = fromSide, ToSide = toSide, FromPin = fromPin, ToPin = toPin, Color = "orange", Style = "solid" }));
         LinkMode = false; LinkModeChanged?.Invoke();
         SelectLink(lid);
         SetStatusKey("status.link_done");
-        Logging.Write("link created: " + from + " -> " + to);
+        Logging.Write("link created: " + from + (fromPin is null ? "" : "[" + fromSide + ":" + fromPin + "]") + " -> " + to + (toPin is null ? "" : "[" + toSide + ":" + toPin + "]"));
     }
 
     private string UniqueId(string prefix)
@@ -341,6 +363,8 @@ public sealed class MapViewModel
             case "role": n.W = 300; n.H = 150; n.Title = s.Get("palette.default_title"); n.Body = s.Get("palette.default_body"); n.Footer = s.Get("app.mark"); break;
             case "stage": n.W = 260; n.H = 170; n.Title = s.Get("palette.default_title"); n.Body = s.Get("palette.default_body"); n.Footer = s.Get("app.mark"); break;
             case "arrow": n.W = 260; n.H = 64; n.Title = s.Get("palette.arrow_title"); n.Accent = "blue"; break;
+            case "fbd": n.W = 220; n.H = 140; n.Title = s.Get("palette.fbd_title"); n.FbdLeftPins = FbdSettings.DefaultLeftPins; n.FbdRightPins = FbdSettings.DefaultRightPins; break;
+            // Совместимость со старыми сохранёнными документами; в палитре этих типов больше нет.
             case "fbd-and": n.W = 180; n.H = 120; n.Title = s.Get("palette.fbd_and_title"); break;
             case "fbd-or": n.W = 180; n.H = 120; n.Title = s.Get("palette.fbd_or_title"); n.Accent = "blue"; break;
             case "fbd-not": n.W = 150; n.H = 120; n.Title = s.Get("palette.fbd_not_title"); n.Accent = "purple"; break;

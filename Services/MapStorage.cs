@@ -48,7 +48,20 @@ public static class MapStorage
         doc.Grid = Math.Clamp(doc.Grid, 4, 100);
         doc.Nodes ??= new();
         doc.Links ??= new();
-        foreach (var n in doc.Nodes) { n.Children ??= new(); n.Kind = MapKinds.Node.Contains(n.Kind) ? n.Kind : "card"; }
+        foreach (var n in doc.Nodes)
+        {
+            n.Children ??= new();
+            // Старые три жёстких FBD-типа превращаются в один настраиваемый FBD без AND/OR/NOT.
+            string oldKind = n.Kind;
+            if (oldKind is "fbd-and" or "fbd-or" or "fbd-not")
+            {
+                n.Kind = "fbd";
+                n.FbdLeftPins ??= oldKind == "fbd-not" ? 1 : FbdSettings.DefaultLeftPins;
+                n.FbdRightPins ??= FbdSettings.DefaultRightPins;
+                if (n.Title is "AND" or "OR" or "NOT") n.Title = "FBD";
+            }
+            else n.Kind = MapKinds.Node.Contains(n.Kind) ? n.Kind : "card";
+        }
         return doc;
     }
 }

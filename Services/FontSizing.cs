@@ -19,7 +19,7 @@ public static class FontSizing
         "role" => 24,
         "stage" => 21,
         "arrow" => 15,
-        "fbd-and" or "fbd-or" or "fbd-not" => 24,
+        "fbd" or "fbd-and" or "fbd-or" or "fbd-not" => 24,
         _ => 19,
     };
 

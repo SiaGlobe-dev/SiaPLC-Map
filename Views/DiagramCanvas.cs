@@ -108,8 +108,26 @@ public sealed class DiagramCanvas : Control
         if (_vm.LinkMode)
         {
             var hitLink = HitNode(p);
-            if (hitLink is not null) _vm.LinkClick(hitLink.Id);
+            if (hitLink is not null)
+            {
+                var targetPin = DiagramRenderer.HitFbdPin(hitLink, p, Math.Max(8, 12 / _vm.Zoom));
+                if (FbdSettings.IsFbdKind(hitLink.Kind) && targetPin is null) _vm.SetStatusKey("status.link_pin_required");
+                else _vm.LinkClick(hitLink.Id, targetPin?.side, targetPin?.index);
+            }
             else _vm.SetLinkMode(false);
+            e.Handled = true;
+            return;
+        }
+
+        var node = HitNode(p);
+        var sourcePin = node is null ? null : DiagramRenderer.HitFbdPin(node, p, Math.Max(8, 12 / _vm.Zoom));
+        // Круглая контактная площадка FBD — полноценный порт: один клик начинает стрелку от вывода.
+        if (node is not null && FbdSettings.IsFbdKind(node.Kind) && sourcePin is not null && e.KeyModifiers == KeyModifiers.None)
+        {
+            _drag = null; _anchorId = null; _origins.Clear();
+            _vm.SelectNode(node.Id, false, false);
+            if (_vm.BeginLinkFrom(node.Id, sourcePin.Value.side, sourcePin.Value.index))
+                Logging.Write("link source by pin: " + node.Id + " " + sourcePin.Value.side + ":" + sourcePin.Value.index);
             e.Handled = true;
             return;
         }
@@ -125,14 +143,14 @@ public sealed class DiagramCanvas : Control
                 _vm.BeginGesture(); e.Pointer.Capture(this); e.Handled = true; return;
             }
         }
-        var node = HitNode(p);
         if (node is not null)
         {
             // Двойной клик по карточке — начало стрелки. Второй клик по другому блоку её завершит.
             if (e.ClickCount == 2 && e.KeyModifiers == KeyModifiers.None)
             {
                 _drag = null; _anchorId = null; _origins.Clear();
-                if (_vm.BeginLinkFrom(node.Id)) Logging.Write("link source by double-click: " + node.Id);
+                if (FbdSettings.IsFbdKind(node.Kind)) _vm.SetStatusKey("status.link_pin_required");
+                else if (_vm.BeginLinkFrom(node.Id)) Logging.Write("link source by double-click: " + node.Id);
                 e.Handled = true;
                 return;
             }

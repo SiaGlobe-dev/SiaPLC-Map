@@ -212,9 +212,7 @@ public static class SelfTest
         foreach (var (kind, x, y, w, h) in new[]
         {
             (kind: "arrow", x: 70.0, y: 690.0, w: 260.0, h: 64.0),
-            (kind: "fbd-and", x: 360.0, y: 680.0, w: 180.0, h: 120.0),
-            (kind: "fbd-or", x: 580.0, y: 680.0, w: 180.0, h: 120.0),
-            (kind: "fbd-not", x: 790.0, y: 680.0, w: 150.0, h: 120.0),
+            (kind: "fbd", x: 360.0, y: 680.0, w: 220.0, h: 140.0),
         })
         {
             var node = elementsVm.AddNode(kind, x, y);
@@ -223,6 +221,37 @@ public static class SelfTest
         }
         if (elementsVm.Document.Nodes.Count != beforeElements + MapKinds.Elements.Length) throw new Exception("palette elements add");
         Ok("palette_elements_add");
+
+        // Универсальный FBD: название, количество выводов, подписи и размеры настраиваются;
+        // стрелка привязывается к круглым выводам, а не к середине стороны.
+        var fbdNode = elementsVm.Document.Nodes.First(n => n.Kind == "fbd");
+        if (FbdSettings.LeftPins(fbdNode) != 2 || FbdSettings.RightPins(fbdNode) != 1 || FbdSettings.Labels("A\nB").Length != 2 || FbdSettings.LabelAt("A\nB", 1) != "B")
+            throw new Exception("generic FBD defaults");
+        fbdNode.Title = "МОЙ БЛОК"; fbdNode.W = 300; fbdNode.H = 190;
+        fbdNode.FbdLeftPins = 3; fbdNode.FbdRightPins = 2; fbdNode.FbdLeftLabels = "A\nB\nC"; fbdNode.FbdRightLabels = "Y\nZ";
+        var fbdSecond = elementsVm.AddNode("fbd", 1040, 680);
+        fbdSecond.Title = "ВТОРОЙ";
+        var rightPin = DiagramRenderer.PinPort(fbdNode, "right", 0);
+        var leftPin = DiagramRenderer.PinPort(fbdSecond, "left", 1);
+        var pinHit = DiagramRenderer.HitFbdPin(fbdNode, rightPin, 1);
+        if (pinHit is null || pinHit.Value.side != "right" || pinHit.Value.index != 0) throw new Exception("FBD pin hit");
+        if (!elementsVm.BeginLinkFrom(fbdNode.Id, "right", 0) || elementsVm.PendingLinkSide != "right" || elementsVm.PendingLinkPin != 0)
+            throw new Exception("FBD pin link source");
+        elementsVm.LinkClick(fbdSecond.Id, "left", 1);
+        var pinLink = elementsVm.SingleLink ?? throw new Exception("FBD pin link");
+        var pinRoute = DiagramRenderer.Route(elementsVm.Document, pinLink);
+        if (pinLink.FromPin != 0 || pinLink.ToPin != 1 || pinLink.FromSide != "right" || pinLink.ToSide != "left"
+            || pinRoute.Count < 2 || pinRoute[0] != rightPin || pinRoute[^1] != leftPin)
+            throw new Exception("FBD pin link route");
+        var legacyFbd = SampleMaps.Blank();
+        legacyFbd.Nodes.Clear();
+        legacyFbd.Nodes.Add(new MapNode { Id = "legacy-fbd", Kind = "fbd-not", Title = "NOT", W = 150, H = 120 });
+        string legacyPath = Path.Combine(directory, "legacy-fbd.map.json");
+        MapStorage.Save(legacyFbd, legacyPath);
+        var migrated = MapStorage.Load(legacyPath).Nodes.Single();
+        if (migrated.Kind != "fbd" || migrated.Title != "FBD" || FbdSettings.LeftPins(migrated) != 1 || FbdSettings.RightPins(migrated) != 1)
+            throw new Exception("legacy FBD migration");
+        Ok("fbd_configurable_pin_links");
 
         var doc = SampleMaps.SiaDeskService();
         MapStorage.Save(doc, Path.Combine(directory, "SiaDeskService.map.json"));

@@ -4,6 +4,7 @@ using Avalonia.Media;
 using System.Globalization;
 using SiaGlobe.UI.Kit.Theming;
 using SiaPLC.Map.Models;
+using SiaPLC.Map.Services;
 
 namespace SiaPLC.Map.Rendering;
 
@@ -112,6 +113,36 @@ public static class DiagramRenderer
         };
     }
 
+    /// <summary>Центр круглого вывода FBD на левой или правой стороне карточки.</summary>
+    public static Point PinPort(MapNode n, string side, int index)
+    {
+        if (!FbdSettings.IsFbdKind(n.Kind) || side is not ("left" or "right")) return Port(n, side);
+        int count = side == "left" ? FbdSettings.LeftPins(n) : FbdSettings.RightPins(n);
+        if (count <= 0) return Port(n, side);
+        return new Point(side == "left" ? n.X : n.X + n.W, FbdSettings.PinY(n, Math.Clamp(index, 0, count - 1), count));
+    }
+
+    /// <summary>Ближайший круглый вывод FBD в пределах радиуса попадания; координаты — в единицах документа.</summary>
+    public static (string side, int index)? HitFbdPin(MapNode n, Point p, double tolerance)
+    {
+        if (!FbdSettings.IsFbdKind(n.Kind)) return null;
+        (string side, int index)? best = null;
+        double bestDistance = tolerance;
+        for (int i = 0; i < FbdSettings.LeftPins(n); i++)
+        {
+            var pt = PinPort(n, "left", i);
+            double d = Math.Sqrt((p.X - pt.X) * (p.X - pt.X) + (p.Y - pt.Y) * (p.Y - pt.Y));
+            if (d <= bestDistance) { bestDistance = d; best = ("left", i); }
+        }
+        for (int i = 0; i < FbdSettings.RightPins(n); i++)
+        {
+            var pt = PinPort(n, "right", i);
+            double d = Math.Sqrt((p.X - pt.X) * (p.X - pt.X) + (p.Y - pt.Y) * (p.Y - pt.Y));
+            if (d <= bestDistance) { bestDistance = d; best = ("right", i); }
+        }
+        return best;
+    }
+
     private static bool IsHorizontal(string side) => side is "left" or "right";
 
     public static List<Point> Route(MapDocument doc, MapLink link)
@@ -132,7 +163,8 @@ public static class DiagramRenderer
             if (from == "auto") from = autoHorizontal ? (bc.X >= ac.X ? "right" : "left") : (bc.Y >= ac.Y ? "bottom" : "top");
             if (to == "auto") to = autoHorizontal ? (bc.X >= ac.X ? "left" : "right") : (bc.Y >= ac.Y ? "top" : "bottom");
         }
-        var p1 = Port(a, from); var p2 = Port(b, to);
+        var p1 = link.FromPin is int fp && FbdSettings.IsFbdKind(a.Kind) ? PinPort(a, from, fp) : Port(a, from);
+        var p2 = link.ToPin is int tp && FbdSettings.IsFbdKind(b.Kind) ? PinPort(b, to, tp) : Port(b, to);
         var direct = SimpleRoute(p1, p2, from, to);
         var v1 = Outward(from); var v2 = Outward(to);
         // Сначала пробуем обойти карточки с комфортным зазором; в тесной раскладке
@@ -542,34 +574,12 @@ public static class DiagramRenderer
                 }
                 break;
             }
+            case "fbd":
             case "fbd-and":
             case "fbd-or":
             case "fbd-not":
             {
-                // Визуальная имитация блока FBD для документации: рамка, выводы и крупная надпись.
-                // Это не исполняемый функциональный блок и не участвует в прошивке.
-                DrawShadow(ctx, rect, 14);
-                ctx.DrawRectangle(soft, new Pen(accent, 2), new RoundedRect(rect, 16));
-                double lead = Math.Min(n.W * 0.23, 42);
-                var pinBrush = new SolidColorBrush(Color.FromArgb(215, c.R, c.G, c.B));
-                var pinPen = new Pen(pinBrush, 2.4, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
-                double in1 = n.Y + n.H * 0.32, in2 = n.Y + n.H * 0.68, outY = n.Y + n.H * 0.5;
-                if (n.Kind != "fbd-not")
-                {
-                    ctx.DrawLine(pinPen, new Point(n.X + 6, in1), new Point(n.X + lead + 3, in1));
-                    ctx.DrawLine(pinPen, new Point(n.X + 6, in2), new Point(n.X + lead + 3, in2));
-                    ctx.DrawEllipse(accent, null, new Point(n.X + lead + 6, in1), 3.2, 3.2);
-                    ctx.DrawEllipse(accent, null, new Point(n.X + lead + 6, in2), 3.2, 3.2);
-                }
-                else ctx.DrawLine(pinPen, new Point(n.X + 6, outY), new Point(n.X + lead + 3, outY));
-                ctx.DrawLine(pinPen, new Point(n.X + n.W - 6, outY), new Point(n.X + n.W - lead - 3, outY));
-                ctx.DrawEllipse(accent, null, new Point(n.X + n.W - lead - 6, outY), 3.2, 3.2);
-                if (n.Kind == "fbd-not")
-                    ctx.DrawEllipse(Solid(t.Panel), new Pen(accent, 2.2), new Point(n.X + n.W - lead - 10, outY), 4.6, 4.6);
-                double ts = n.TitleSize > 0 ? n.TitleSize : 24;
-                var ft = Text(n.Title, Face(t, true), ts, new SolidColorBrush(c));
-                double titleShift = n.Kind == "fbd-not" ? -7 : 0;
-                ctx.DrawText(ft, new Point(n.X + (n.W - ft.Width) / 2 + titleShift, n.Y + (n.H - ft.Height) / 2 - 1));
+                DrawFbdNode(ctx, n, t);
                 break;
             }
             case "stage":
@@ -596,6 +606,52 @@ public static class DiagramRenderer
                     ctx.DrawText(Text(n.Footer, Face(t, true), 11.5, titleBrush), new Point(tx, n.Y + n.H - 28));
                 break;
             }
+        }
+    }
+
+    /// <summary>
+    /// Универсальная визуальная имитация FBD: количество выводов, подписи и размеры берутся из свойств блока.
+    /// Это только рисунок для документации, не исполняемая логика.
+    /// </summary>
+    private static void DrawFbdNode(DrawingContext ctx, MapNode n, SiaThemeSpec t)
+    {
+        var rect = Bounds(n);
+        var c = AccentColor(t, n.Accent);
+        var accent = new SolidColorBrush(c);
+        var soft = Alpha(c, t.Id == "vectra-9" || t.Id == "qubit-11" ? (byte)44 : (byte)28);
+        var pinBrush = new SolidColorBrush(Color.FromArgb(215, c.R, c.G, c.B));
+        DrawShadow(ctx, rect, 14);
+        ctx.DrawRectangle(soft, new Pen(accent, 2), new RoundedRect(rect, 16));
+        double lead = Math.Min(Math.Max(24, n.W * 0.2), 44);
+        var pinPen = new Pen(pinBrush, 2.4, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
+        int leftCount = FbdSettings.LeftPins(n), rightCount = FbdSettings.RightPins(n);
+
+        void DrawPins(int count, string? labels, bool left)
+        {
+            if (count <= 0) return;
+            for (int i = 0; i < count; i++)
+            {
+                double y = FbdSettings.PinY(n, i, count);
+                double edgeX = left ? n.X : n.X + n.W;
+                double endX = left ? n.X + lead : n.X + n.W - lead;
+                ctx.DrawLine(pinPen, new Point(edgeX, y), new Point(endX, y));
+                // Контактная площадка как у порта FBD: крупный пустой кружок на кромке блока.
+                ctx.DrawEllipse(Solid(t.Bg), new Pen(accent, 2.2), new Point(edgeX, y), 6, 6);
+                string caption = FbdSettings.LabelAt(labels, i);
+                if (string.IsNullOrWhiteSpace(caption)) continue;
+                var ft = Text(caption, Face(t, true), 12, new SolidColorBrush(c));
+                double tx = left ? endX + 10 : endX - 10 - ft.Width;
+                ctx.DrawText(ft, new Point(tx, y - ft.Height / 2));
+            }
+        }
+
+        DrawPins(leftCount, n.FbdLeftLabels, true);
+        DrawPins(rightCount, n.FbdRightLabels, false);
+        if (!string.IsNullOrWhiteSpace(n.Title))
+        {
+            double ts = n.TitleSize > 0 ? n.TitleSize : 24;
+            var ft = Text(n.Title, Face(t, true), ts, new SolidColorBrush(c));
+            ctx.DrawText(ft, new Point(n.X + (n.W - ft.Width) / 2, n.Y + (n.H - ft.Height) / 2 - 1));
         }
     }
 
