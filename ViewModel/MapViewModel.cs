@@ -1,5 +1,6 @@
 /* MIT License · Copyright (c) 2026 Elena Me · SiaPLC-Map (SiaGlobe, SiaPLC) · Source: https://siaplc.ru · MANIFEST-CODE-MIT */
 using System.Windows.Input;
+using System.Globalization;
 using SiaPLC.Map.Models;
 using SiaPLC.Map.Services;
 
@@ -177,11 +178,15 @@ public sealed class MapViewModel
     /// <summary>После уменьшения листа возвращает все блоки в его видимые границы.</summary>
     public void ClampNodesToCanvas()
     {
+        int moved = 0;
         foreach (var n in Document.Nodes)
         {
-            n.X = Math.Clamp(n.X, 0, Math.Max(0, Document.Width - n.W));
-            n.Y = Math.Clamp(n.Y, 0, Math.Max(0, Document.Height - n.H));
+            double x = Math.Clamp(n.X, 0, Math.Max(0, Document.Width - n.W));
+            double y = Math.Clamp(n.Y, 0, Math.Max(0, Document.Height - n.H));
+            if (Math.Abs(x - n.X) > 0.001 || Math.Abs(y - n.Y) > 0.001) moved++;
+            n.X = x; n.Y = y;
         }
+        if (moved > 0) Logging.Write("clamp nodes: moved=" + moved + " sheet=" + Document.Width.ToString("0.#", CultureInfo.InvariantCulture) + "x" + Document.Height.ToString("0.#", CultureInfo.InvariantCulture));
     }
 
     public void New()

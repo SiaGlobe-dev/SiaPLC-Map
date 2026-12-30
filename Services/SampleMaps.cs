@@ -166,12 +166,8 @@ public static class SampleMaps
         return doc;
     }
 
-    /// <summary>
-    /// Большой стартовый демо-холст 3000×2000 мм: все типы карточек, элементы палитры,
-    /// настраиваемые FBD-блоки и стрелки, включая привязку к круглым выводам.
-    /// Это обычные редактируемые узлы и связи, а не фоновая картинка.
-    /// </summary>
-    public static MapDocument DemoExample()
+    /// <summary>Ранний плакат-каталог элементов; остаётся приватным черновиком, стартовый холст — ниже.</summary>
+    private static MapDocument DemoPosterReference()
     {
         var doc = new MapDocument
         {
@@ -333,6 +329,142 @@ public static class SampleMaps
         {
             Id = "demo-link-fbd2-fbd3", From = "demo-fbd2", To = "demo-fbd3", FromSide = "right", ToSide = "left",
             FromPin = 0, ToPin = 0, Color = "green",
+        });
+        return doc;
+    }
+
+    /// <summary>
+    /// Стартовый демо-холст 3000×2000 мм: связный учебный сценарий «Погода управляет поливом».
+    /// Пять состояний погоды, датчики, три настраиваемых FBD в контейнере, насос и стрелки,
+    /// включая привязку к круглым выводам. Все объекты — обычные редактируемые узлы.
+    /// </summary>
+    public static MapDocument DemoExample()
+    {
+        var doc = new MapDocument
+        {
+            Title = "Погода управляет поливом",
+            Subtitle = "SiaPLC-Map · демо-схема: погодные датчики, FBD-условия и насос",
+            Width = 3000,
+            Height = 2000,
+            Grid = 20,
+        };
+        void Add(string id, string kind, double x, double y, double w, double h, string accent,
+            string title = "", string body = "", string footer = "", double titleSize = 0, double bodySize = 0)
+        {
+            doc.Nodes.Add(new MapNode
+            {
+                Id = id, Kind = kind, X = x, Y = y, W = w, H = h, Accent = accent,
+                Title = title, Body = body, Footer = footer, TitleSize = titleSize, BodySize = bodySize,
+            });
+        }
+
+        // Шапка: тема погоды и текущие показания станции.
+        Add("demo-title", "role", 90, 70, 1340, 230, "orange", "ПОГОДА УПРАВЛЯЕТ ПОЛИВОМ",
+            "Учебный сценарий: прогноз и датчики, три FBD-условия и насос. Здесь всё — обычные редактируемые блоки.",
+            "SiaPLC-Map · ДЕМО-СХЕМА · ПОГОДНАЯ СТАНЦИЯ", 52, 24);
+        Add("demo-now", "card", 1480, 70, 1430, 230, "blue", "СЕЙЧАС +31 °C · ЯСНО",
+            "Влажность 38% · ветер 2 м/с · дождя нет",
+            "ПОГОДНАЯ СТАНЦИЯ · ДАННЫЕ ОНЛАЙН", 46, 24);
+
+        // Пять состояний погоды: цветные подписи и карточки-этапы.
+        Add("demo-forecast-heading", "heading", 90, 345, 1720, 44, "blue", "ПРОГНОЗ НА ДЕНЬ · ПЯТЬ СОСТОЯНИЙ ПОГОДЫ", "", "", 28);
+        var tags = new (string id, string kind, string text, string accent, double x, double w)[]
+        {
+            ("demo-tag-sun", "chip", "ЯСНО", "orange", 1850, 190),
+            ("demo-tag-cloudy", "chip", "ОБЛАЧНО", "blue", 2058, 270),
+            ("demo-tag-rain", "chip", "ДОЖДЬ", "purple", 2346, 220),
+            ("demo-tag-storm", "badge", "ГРОЗА", "red", 2584, 170),
+            ("demo-tag-rainbow", "chip", "РАДУГА", "green", 2772, 138),
+        };
+        foreach (var t in tags)
+            Add(t.id, t.kind, t.x, 348, t.w, 44, t.accent, t.text, "", "", 18);
+
+        var forecast = new (string id, string title, string body, string footer, string accent)[]
+        {
+            ("demo-weather-sun", "ЯСНО", "+31 °C\nВетер 2 м/с\nВлажность 38%", "ПОГОДА · СЕЙЧАС", "orange"),
+            ("demo-weather-cloudy", "ОБЛАЧНО", "+27 °C\nВетер 3 м/с\nВлажность 46%", "ПЕРЕМЕННАЯ ОБЛАЧНОСТЬ", "blue"),
+            ("demo-weather-rain", "ДОЖДЬ", "+22 °C\nОсадки 4 мм\nВетер 5 м/с", "ДОЖДЬ · ВЕРОЯТНОСТЬ 70%", "purple"),
+            ("demo-weather-storm", "ГРОЗА", "+20 °C\nПорывы 12 м/с\nГроза и ливень", "ОПАСНАЯ ПОГОДА", "red"),
+            ("demo-weather-rainbow", "РАДУГА", "+24 °C\nПосле дождя\nВидимость 10 км", "ЯВЛЕНИЕ ПОСЛЕ ДОЖДЯ", "green"),
+        };
+        for (int i = 0; i < forecast.Length; i++)
+        {
+            var f = forecast[i];
+            Add(f.id, "stage", 90 + i * 572, 430, 532, 235, f.accent, f.title, f.body, f.footer, 36, 22);
+        }
+
+        // FBD-логика: два простых условия и итоговый блок с четырьмя входами.
+        Add("demo-logic-heading", "heading", 90, 735, 2820, 44, "orange", "FBD-ЛОГИКА ПОЛИВА · ТРИ УСЛОВИЯ ДЛЯ ОДНОГО РЕШЕНИЯ", "", "", 28);
+        Add("demo-container", "container", 620, 805, 1490, 750, "purple", "FBD-КОНТЕЙНЕР · ЛОГИКА ПОЛИВА", "", "", 32);
+        doc.Nodes[^1].Badge = "ГРУППА";
+        doc.Nodes[^1].Children = new List<string> { "demo-fbd1", "demo-fbd2", "demo-fbd3" };
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-fbd1", Kind = "fbd", X = 720, Y = 915, W = 440, H = 280, Accent = "orange",
+            Title = "ЖАРА", TitleSize = 40, FbdLeftPins = 3, FbdRightPins = 1,
+            FbdLeftLabels = "Температура\nПорог 30°\nГистерезис", FbdRightLabels = "Жарко",
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-fbd2", Kind = "fbd", X = 720, Y = 1225, W = 440, H = 260, Accent = "blue",
+            Title = "СУХО", TitleSize = 40, FbdLeftPins = 3, FbdRightPins = 1,
+            FbdLeftLabels = "Влажность\nПорог 40%\nПочва", FbdRightLabels = "Сухо",
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-fbd3", Kind = "fbd", X = 1480, Y = 970, W = 520, H = 420, Accent = "green",
+            Title = "ПОЛИВ", TitleSize = 42, FbdLeftPins = 4, FbdRightPins = 1,
+            FbdLeftLabels = "Жарко\nСухо\nНет дождя\nРучной пуск", FbdRightLabels = "Насос",
+        });
+
+        // Погодные датчики слева и результат работы логики справа.
+        Add("demo-sensor-temp", "card", 90, 915, 440, 220, "orange", "ДАТЧИК ТЕМПЕРАТУРЫ",
+            "+31 °C\nПорог 30 °C\nГистерезис 2 °C", "ВХОД · ТЕМПЕРАТУРА", 30, 22);
+        Add("demo-sensor-humidity", "card", 90, 1175, 440, 220, "blue", "ДАТЧИК ВЛАЖНОСТИ",
+            "38 %\nПорог 40 %\nПочва сухая", "ВХОД · ВЛАЖНОСТЬ", 30, 22);
+        Add("demo-sensor-rain", "card", 90, 1435, 440, 200, "purple", "ДАТЧИК ДОЖДЯ",
+            "Осадков нет\nЧаша сухая", "ВХОД · ДОЖДЬ", 30, 22);
+        Add("demo-actuator", "card", 2270, 1035, 640, 320, "green", "НАСОС ПОЛИВА",
+            "Решение принято:\nжарко + сухо + дождя нет.\nНасос работает 12 минут.", "ВЫХОД · РЕЛЕ 1", 40, 24);
+        Add("demo-fbd-info", "note", 2270, 1395, 640, 160, "muted",
+            body: "FBD — настраиваемая имитация для рисунка. Название, выводы, подписи, ширина и высота меняются справа. Логика не исполняется.",
+            bodySize: 20);
+
+        // Нижний итог сценария и отдельная стрелка-указатель.
+        Add("demo-arrow", "arrow", 90, 1755, 560, 86, "purple", "Насос получил команду", "", "", 18);
+        Add("demo-result", "role", 710, 1735, 2200, 190, "green", "ПОЛИВ ВКЛЮЧЁН",
+            "Жара +31 °C, влажность 38%, дождя нет. Все три условия совпали. Измените погоду или порог — схема подскажет другое решение.",
+            "ДЕМО-СЦЕНАРИЙ · ВСЁ РЕДАКТИРУЕТСЯ", 44, 24);
+
+        doc.Links.Add(new MapLink
+        {
+            Id = "demo-link-temp", From = "demo-sensor-temp", To = "demo-fbd1", FromSide = "right", ToSide = "left",
+            ToPin = 0, Color = "orange",
+        });
+        doc.Links.Add(new MapLink
+        {
+            Id = "demo-link-humidity", From = "demo-sensor-humidity", To = "demo-fbd2", FromSide = "right", ToSide = "left",
+            ToPin = 0, Color = "blue",
+        });
+        doc.Links.Add(new MapLink
+        {
+            Id = "demo-link-rain", From = "demo-sensor-rain", To = "demo-fbd3", FromSide = "right", ToSide = "left",
+            ToPin = 2, Color = "blue",
+        });
+        doc.Links.Add(new MapLink
+        {
+            Id = "demo-link-fbd1-fbd3", From = "demo-fbd1", To = "demo-fbd3", FromSide = "right", ToSide = "left",
+            FromPin = 0, ToPin = 0, Color = "orange",
+        });
+        doc.Links.Add(new MapLink
+        {
+            Id = "demo-link-fbd2-fbd3", From = "demo-fbd2", To = "demo-fbd3", FromSide = "right", ToSide = "left",
+            FromPin = 0, ToPin = 1, Color = "blue",
+        });
+        doc.Links.Add(new MapLink
+        {
+            Id = "demo-link-pump", From = "demo-fbd3", To = "demo-actuator", FromSide = "right", ToSide = "left",
+            FromPin = 0, Color = "green",
         });
         return doc;
     }

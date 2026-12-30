@@ -260,8 +260,8 @@ public static class SelfTest
             throw new Exception("palette contains only one universal FBD");
         Ok("palette_single_fbd_only");
 
-        // Большой стартовый демо-холст: все типы блоков, оба элемента, настраиваемые FBD
-        // и четыре обычные стрелки, две из которых привязаны к круглым выводам.
+        // Стартовый демо-холст — связный погодный сценарий: пять состояний неба, датчики,
+        // три настраиваемых FBD в контейнере, насос и шесть стрелок с привязкой к выводам.
         var demoVm = new MapViewModel();
         demoVm.LoadDemo();
         var demo = demoVm.Document;
@@ -269,17 +269,24 @@ public static class SelfTest
             throw new Exception("large editable demo document");
         if (!MapKinds.Blocks.All(k => demo.Nodes.Any(n => n.Kind == k)) || !MapKinds.Elements.All(k => demo.Nodes.Any(n => n.Kind == k)))
             throw new Exception("demo shows every block and element kind");
-        if (demo.Nodes.Any(n => MapKinds.LegacyFbd.Contains(n.Kind)) || demo.Nodes.Count < 20 || demo.Links.Count != 4
+        if (demo.Nodes.Any(n => MapKinds.LegacyFbd.Contains(n.Kind)) || demo.Nodes.Count != 25 || demo.Links.Count != 6
             || demo.Nodes.Select(n => n.Id).Distinct().Count() != demo.Nodes.Count)
             throw new Exception("demo variety and unique ids");
         if (demo.Nodes.Any(n => n.X < 0 || n.Y < 0 || n.X + n.W > demo.Width || n.Y + n.H > demo.Height))
             throw new Exception("demo nodes stay on the large sheet");
         var demoFbds = demo.Nodes.Where(n => n.Kind == "fbd").ToList();
-        if (demoFbds.Count != 3 || demoFbds.Any(n => FbdSettings.LeftPins(n) != 3) || !demoFbds.Any(n => FbdSettings.RightPins(n) == 2)
+        if (demo.Nodes.Count(n => n.Kind == "stage") != 5 || !new[] { "ДОЖДЬ", "ГРОЗА", "РАДУГА" }.All(t => demo.Nodes.Any(n => n.Kind == "stage" && n.Title == t))
+            || !demo.Nodes.Any(n => n.Kind == "role" && n.Title == "ПОГОДА УПРАВЛЯЕТ ПОЛИВОМ")
+            || !demo.Nodes.Any(n => n.Id == "demo-now" && n.Title.Contains("+31") && n.Title.Contains("ЯСНО")))
+            throw new Exception("demo weather scenario");
+        if (demoFbds.Count != 3 || demoFbds.Any(n => FbdSettings.RightPins(n) != 1) || !demoFbds.Any(n => FbdSettings.LeftPins(n) == 3) || !demoFbds.Any(n => FbdSettings.LeftPins(n) == 4)
+            || demoFbds.Select(n => n.Title).OrderBy(t => t).SequenceEqual(new[] { "ЖАРА", "ПОЛИВ", "СУХО" }.OrderBy(t => t)) == false
             || demoFbds.Any(n => string.IsNullOrWhiteSpace(n.FbdLeftLabels) || string.IsNullOrWhiteSpace(n.FbdRightLabels)))
             throw new Exception("demo configurable FBD variety");
         var demoPinLinks = demo.Links.Where(l => l.FromPin is not null || l.ToPin is not null).ToList();
-        if (demoPinLinks.Count != 2 || demoPinLinks.Any(l => l.FromPin is null || l.ToPin is null))
+        if (demo.Links.Count(l => l.FromPin is not null) != 3 || demo.Links.Count(l => l.ToPin is not null) != 5
+            || demoPinLinks.Count(l => l.FromPin is not null && l.ToPin is not null) != 2
+            || !demoPinLinks.Any(l => l.FromPin is null && l.ToPin is not null) || !demoPinLinks.Any(l => l.FromPin is not null && l.ToPin is null))
             throw new Exception("demo pin connections");
         foreach (var demoLink in demo.Links)
         {
@@ -296,13 +303,22 @@ public static class SelfTest
             if (children.Count == 0 || children.Any(c => c is null || c.X < container.X || c.Y < container.Y || c.X + c.W > container.X + container.W || c.Y + c.H > container.Y + container.H))
                 throw new Exception("demo container children");
         }
+        var outerNodes = demo.Nodes.Where(n => n.Kind != "container").ToList();
+        for (int i = 0; i < outerNodes.Count; i++)
+            for (int j = i + 1; j < outerNodes.Count; j++)
+            {
+                var a = outerNodes[i]; var b = outerNodes[j];
+                if (Math.Min(a.X + a.W, b.X + b.W) - Math.Max(a.X, b.X) > 0.5 && Math.Min(a.Y + a.H, b.Y + b.H) - Math.Max(a.Y, b.Y) > 0.5)
+                    throw new Exception("demo blocks overlap: " + a.Id + " / " + b.Id);
+            }
         string demoPath = Path.Combine(directory, "demo-example.map.json");
         MapStorage.Save(demo, demoPath);
         var demoRoundtrip = MapStorage.Load(demoPath);
         var demoFbdAgain = demoRoundtrip.Nodes.First(n => n.Id == "demo-fbd2");
-        if (demoRoundtrip.Width != 3000 || demoRoundtrip.Height != 2000 || demoFbdAgain.FbdLeftPins != 3 || demoFbdAgain.FbdRightPins != 2
-            || demoFbdAgain.FbdLeftLabels != "Пуск\nСтоп\nАвто" || demoFbdAgain.W != 400 || demoFbdAgain.H != 260
-            || demoRoundtrip.Links.Count(l => l.FromPin is not null) != 2)
+        if (demoRoundtrip.Width != 3000 || demoRoundtrip.Height != 2000 || demoFbdAgain.FbdLeftPins != 3 || demoFbdAgain.FbdRightPins != 1
+            || demoFbdAgain.FbdLeftLabels != "Влажность\nПорог 40%\nПочва" || demoFbdAgain.Title != "СУХО" || demoFbdAgain.W != 440 || demoFbdAgain.H != 260
+            || demoRoundtrip.Links.Count(l => l.FromPin is not null) != 3 || demoRoundtrip.Links.Count(l => l.ToPin is not null) != 5
+            || demoRoundtrip.Nodes.Any(n => n.Title is "ДОЖДЬ" or "ГРОЗА" or "РАДУГА") == false)
             throw new Exception("demo save/load configurable FBD and pins");
         // Демо загружается как чистый документ; реальное перемещение блока — изменённый документ.
         demoVm.BeginGesture(); demoVm.OffsetNode("demo-fbd1", 20, 0); demoVm.EndGesture();

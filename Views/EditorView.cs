@@ -53,6 +53,7 @@ public sealed class EditorView : Grid, IDisposable
     private Border? _paletteSelected;
     private TopLevel? _top;
     private bool _suppress;
+    private int _inspectorGeneration;
 
     private IBrush B(string hex) => new SolidColorBrush(Color.Parse(hex));
     private string S(string key) => MapStrings.Instance.Get(key);
@@ -467,6 +468,8 @@ public sealed class EditorView : Grid, IDisposable
         _scroll.Offset = new Vector(
             ViewportMath.CenterOffset(_vm.Document.Width * _vm.Zoom, aw, CanvasPadding),
             ViewportMath.CenterOffset(_vm.Document.Height * _vm.Zoom, ah, CanvasPadding));
+        Logging.Write("fit: zoom=" + _vm.Zoom.ToString("0.###", CultureInfo.InvariantCulture) + " sheet=" + _vm.Document.Width.ToString("0.#", CultureInfo.InvariantCulture)
+            + "x" + _vm.Document.Height.ToString("0.#", CultureInfo.InvariantCulture));
     }
 
     /// <summary>Пресет формата меняет лист, вписывает его целиком и оставляет содержимое на месте.</summary>
@@ -642,6 +645,7 @@ public sealed class EditorView : Grid, IDisposable
     private void RebuildInspector()
     {
         if (_inspector is null) return;
+        _inspectorGeneration++;
         _suppress = true;
         try
         {
@@ -679,11 +683,20 @@ public sealed class EditorView : Grid, IDisposable
 
     private void BindText(TextBox box, Action<string> apply, bool numeric = false)
     {
-        box.GotFocus += (_, _) => _vm.BeginGesture();
-        box.LostFocus += (_, _) => _vm.EndGesture();
+        // Avalonia может прислать TextChanged при подключении/отключении поля уже после сборки новой
+        // панели свойств. Старое значение размера не должно попасть в только что открытый документ.
+        int generation = _inspectorGeneration;
+        bool editing = false;
+        box.GotFocus += (_, _) => { if (generation != _inspectorGeneration) return; editing = true; _vm.BeginGesture(); };
+        box.LostFocus += (_, _) =>
+        {
+            if (!editing) return;
+            editing = false;
+            if (generation == _inspectorGeneration) _vm.EndGesture();
+        };
         box.TextChanged += (_, _) =>
         {
-            if (_suppress) return;
+            if (_suppress || !editing || generation != _inspectorGeneration) return;
             string s = box.Text ?? "";
             if (numeric)
             {
@@ -709,6 +722,10 @@ public sealed class EditorView : Grid, IDisposable
     private void AddChoice(Panel panel, string labelKey, string current, string prefix, string[] keys, Action<string> apply)
     {
         var cb = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, Background = B(_theme.InputBg), Foreground = B(_theme.Text), BorderBrush = B(_theme.Line), BorderThickness = new Thickness(1), FontSize = 13 };
+        int generation = _inspectorGeneration;
+        bool armed = false;
+        cb.GotFocus += (_, _) => armed = true;
+        cb.PointerPressed += (_, _) => armed = true;
         ComboBoxItem? selected = null;
         foreach (string key in keys)
         {
@@ -719,7 +736,7 @@ public sealed class EditorView : Grid, IDisposable
         cb.SelectedItem = selected ?? (cb.ItemCount > 0 ? cb.Items[0] : null);
         cb.SelectionChanged += (_, _) =>
         {
-            if (_suppress || cb.SelectedItem is not ComboBoxItem item || item.Tag is not string key) return;
+            if (_suppress || !armed || generation != _inspectorGeneration || cb.SelectedItem is not ComboBoxItem item || item.Tag is not string key) return;
             _vm.BeginGesture();
             try { apply(key); } catch (Exception ex) { Error(ex); }
             _vm.EndGesture(); _vm.Touch();
@@ -878,6 +895,8 @@ public sealed class EditorView : Grid, IDisposable
         };
         ListBoxItem? matchingItem = null;
         CanvasFormat? selectedFormat = null;
+        int presetGeneration = _inspectorGeneration;
+        bool presetArmed = false;
         foreach (CanvasFormat format in AvailableCanvasFormats())
         {
             var chosen = format;
@@ -891,9 +910,11 @@ public sealed class EditorView : Grid, IDisposable
         presetList.SelectedItem = matchingItem;
         panel.Children.Add(presetList);
         Button? deletePreset = null;
+        presetList.GotFocus += (_, _) => presetArmed = true;
+        presetList.PointerPressed += (_, _) => presetArmed = true;
         presetList.SelectionChanged += (_, _) =>
         {
-            if (_suppress || presetList.SelectedItem is not ListBoxItem item || item.Tag is not CanvasFormat chosen) return;
+            if (_suppress || !presetArmed || presetGeneration != _inspectorGeneration || presetList.SelectedItem is not ListBoxItem item || item.Tag is not CanvasFormat chosen) return;
             selectedFormat = chosen;
             if (deletePreset is not null) deletePreset.IsEnabled = chosen.IsUserPreset;
             ApplyCanvasFormat(chosen);
@@ -907,8 +928,20 @@ public sealed class EditorView : Grid, IDisposable
         deletePreset = AddInspectorButton(presetButtons, "cmd.preset_delete", () => { if (selectedFormat is not null) DeleteCanvasPreset(selectedFormat); });
         deletePreset.IsEnabled = selectedFormat?.IsUserPreset == true;
         panel.Children.Add(presetButtons);
-        AddNumberField(panel, "field.width", _vm.Document.Width, v => { _vm.Document.Width = Math.Clamp(v, CanvasFormats.MinWidth, CanvasFormats.MaxSide); _vm.ClampNodesToCanvas(); });
-        AddNumberField(panel, "field.height", _vm.Document.Height, v => { _vm.Document.Height = Math.Clamp(v, CanvasFormats.MinHeight, CanvasFormats.MaxSide); _vm.ClampNodesToCanvas(); });
+        AddNumberField(panel, "field.width", _vm.Document.Width, v =>
+        {
+            double next = Math.Clamp(v, CanvasFormats.MinWidth, CanvasFormats.MaxSide);
+            if (Math.Abs(next - _vm.Document.Width) < 0.001) return;
+            Logging.Write("canvas width field: " + _vm.Document.Width.ToString("0.#", CultureInfo.InvariantCulture) + " -> " + next.ToString("0.#", CultureInfo.InvariantCulture));
+            _vm.Document.Width = next; _vm.ClampNodesToCanvas();
+        });
+        AddNumberField(panel, "field.height", _vm.Document.Height, v =>
+        {
+            double next = Math.Clamp(v, CanvasFormats.MinHeight, CanvasFormats.MaxSide);
+            if (Math.Abs(next - _vm.Document.Height) < 0.001) return;
+            Logging.Write("canvas height field: " + _vm.Document.Height.ToString("0.#", CultureInfo.InvariantCulture) + " -> " + next.ToString("0.#", CultureInfo.InvariantCulture));
+            _vm.Document.Height = next; _vm.ClampNodesToCanvas();
+        });
         panel.Children.Add(new TextBlock { Text = S("inspector.examples"), Foreground = B(_theme.Muted), FontSize = 11, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
         var examples = new WrapPanel { Orientation = Orientation.Horizontal };
         AddInspectorButton(examples, "cmd.demo", () => _ = LoadDemoWithConfirmationAsync());
@@ -917,9 +950,13 @@ public sealed class EditorView : Grid, IDisposable
         panel.Children.Add(examples);
         AddNumberField(panel, "field.grid", _vm.Document.Grid, v => { _vm.Document.Grid = Math.Clamp((int)Math.Round(v), 4, 100); });
         var snap = new CheckBox { Content = S("field.snap"), IsChecked = _vm.Document.Snap, Foreground = B(_theme.Text), Margin = new Thickness(0, 8, 0, 0) };
+        int snapGeneration = _inspectorGeneration;
+        bool snapArmed = false;
+        snap.GotFocus += (_, _) => snapArmed = true;
+        snap.PointerPressed += (_, _) => snapArmed = true;
         snap.IsCheckedChanged += (_, _) =>
         {
-            if (_suppress) return;
+            if (_suppress || !snapArmed || snapGeneration != _inspectorGeneration) return;
             _vm.BeginGesture(); _vm.Document.Snap = snap.IsChecked == true; _vm.EndGesture(); _vm.Touch();
         };
         panel.Children.Add(snap);
