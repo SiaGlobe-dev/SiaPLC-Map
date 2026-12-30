@@ -183,7 +183,15 @@ public static class DiagramRenderer
         // уменьшаем его, но никогда не пускаем линию сквозь блок.
         foreach (double clearance in new[] { 16d, 10d, 6d, 3d })
         {
-            var around = RouteAroundCards(doc, a, b, p1, p2, v1, v2, clearance);
+            // Перед наконечником оставляем прямой подход: изгиб не должен попадать в его основание.
+            var around = RouteAroundCards(doc, a, b, p1, p2, v1, v2, clearance, Math.Max(80, clearance + 2));
+            if (around is not null) return around;
+        }
+        // В очень тесной схеме длинный подход не помещается: сохраняем прежнюю трассу,
+        // а DrawLink сам уменьшит наконечник, оставив прямую часть перед ним.
+        foreach (double clearance in new[] { 16d, 10d, 6d, 3d })
+        {
+            var around = RouteAroundCards(doc, a, b, p1, p2, v1, v2, clearance, clearance + 2);
             if (around is not null) return around;
         }
         return direct;
@@ -310,7 +318,7 @@ public static class DiagramRenderer
     }
 
     private static List<Point>? RouteAroundCards(MapDocument doc, MapNode source, MapNode target,
-        Point p1, Point p2, (double dx, double dy) v1, (double dx, double dy) v2, double clearance)
+        Point p1, Point p2, (double dx, double dy) v1, (double dx, double dy) v2, double clearance, double endStub)
     {
         // Контейнер — общая рамка для своих карточек, а не препятствие внутри неё.
         // Его учитываем только когда он сам является началом или концом стрелки.
@@ -327,7 +335,7 @@ public static class DiagramRenderer
         }
         double stub = clearance + 2;
         var e1 = new Point(p1.X + v1.dx * stub, p1.Y + v1.dy * stub);
-        var e2 = new Point(p2.X + v2.dx * stub, p2.Y + v2.dy * stub);
+        var e2 = new Point(p2.X + v2.dx * endStub, p2.Y + v2.dy * endStub);
         // Вывод из порта законно проходит через раздвинутую рамку своей карточки,
         // но не имеет права задеть любую другую.
         if (SegmentBlocked(otherThanSource, p1, e1) || SegmentBlocked(otherThanTarget, p2, e2)) return null;
@@ -695,7 +703,9 @@ public static class DiagramRenderer
         double dx = e.X - prev.X, dy = e.Y - prev.Y;
         double tailLength = Math.Sqrt(dx * dx + dy * dy);
         double ux = tailLength > 0.01 ? dx / tailLength : 1, uy = tailLength > 0.01 ? dy / tailLength : 0;
-        double headLength = tailLength > 0.01 ? Math.Min(LinkThicknessSettings.ArrowLength(width), tailLength * 0.98) : 0;
+        // Прямой хвост перед треугольником должен вмещать скругление поворота и сам наконечник.
+        double maxHeadLength = Math.Max(4, tailLength - width * 0.5 - 4);
+        double headLength = tailLength > 0.01 ? Math.Min(LinkThicknessSettings.ArrowLength(width), maxHeadLength) : 0;
         double headHalf = LinkThicknessSettings.ArrowHalfWidth(width);
         var baseCenter = new Point(e.X - ux * headLength, e.Y - uy * headLength);
         var shaft = new List<Point>(pts);
