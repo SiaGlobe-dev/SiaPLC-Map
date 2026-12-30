@@ -165,4 +165,175 @@ public static class SampleMaps
         doc.Links.Add(new MapLink { Id = "lh", From = "host", To = "worker", Color = "orange" });
         return doc;
     }
+
+    /// <summary>
+    /// Большой стартовый демо-холст 3000×2000 мм: все типы карточек, элементы палитры,
+    /// настраиваемые FBD-блоки и стрелки, включая привязку к круглым выводам.
+    /// Это обычные редактируемые узлы и связи, а не фоновая картинка.
+    /// </summary>
+    public static MapDocument DemoExample()
+    {
+        var doc = new MapDocument
+        {
+            Title = "SiaPLC-Map · демо-холст",
+            Subtitle = "Большой пример тематической схемы: карточки, FBD и стрелки",
+            Width = 3000,
+            Height = 2000,
+            Grid = 20,
+        };
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-title", Kind = "role", X = 90, Y = 70, W = 1250, H = 210, Accent = "orange",
+            Title = "SiaPLC-Map · демо-холст",
+            Body = "Большой лист 3000 × 2000 мм. Здесь собраны все типы карточек, стрелки и элементы — всё можно двигать, менять и удалять.",
+            Footer = "ДЕМО-ПРИМЕР · ТЕМАТИЧЕСКАЯ СХЕМА", TitleSize = 46, BodySize = 22,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-arrow", Kind = "arrow", X = 1430, Y = 105, W = 400, H = 72, Accent = "purple",
+            Title = "Стрелка-указатель", TitleSize = 18,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-badge", Kind = "badge", X = 2540, Y = 68, W = 370, H = 46, Accent = "green",
+            Title = "ДЕМО-ПРИМЕР", TitleSize = 18,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-intro", Kind = "note", X = 2080, Y = 140, W = 830, H = 120, Accent = "muted",
+            Body = "Это стартовый демо-пример. Потяните любую карточку, измените текст или удалите лишнее — холст полностью редактируемый.",
+            BodySize = 20,
+        });
+
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-row1-heading", Kind = "heading", X = 90, Y = 310, W = 2820, H = 44, Accent = "orange",
+            Title = "1 · КАРТОЧКИ, РОЛИ, ЭТАПЫ И ГРУППЫ", TitleSize = 28,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-role", Kind = "role", X = 90, Y = 390, W = 520, H = 260, Accent = "orange",
+            Title = "Роль · Оператор",
+            Body = "Видит состояние линии, запускает смену и подтверждает готовность.",
+            Footer = "ПОЛЬЗОВАТЕЛЬ", TitleSize = 32, BodySize = 21,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-stage", Kind = "stage", X = 650, Y = 390, W = 520, H = 260, Accent = "blue",
+            Title = "Этап 1 · Запуск",
+            Body = "Проверка датчиков, прогрев и разрешение на работу.",
+            Footer = "ПОСЛЕДОВАТЕЛЬНОСТЬ", TitleSize = 32, BodySize = 21,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-container", Kind = "container", X = 1210, Y = 390, W = 600, H = 370, Accent = "purple",
+            Title = "Контейнер · Пульт", Badge = "ГРУППА", TitleSize = 30,
+            Children = { "demo-dashboard", "demo-alarm" },
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-dashboard", Kind = "card", X = 1245, Y = 480, W = 250, H = 195, Accent = "green",
+            Title = "Показания", Body = "Температура\nДавление\nРасход", Footer = "ТЕЛЕМЕТРИЯ", TitleSize = 26, BodySize = 19,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-alarm", Kind = "card", X = 1525, Y = 480, W = 250, H = 195, Accent = "red",
+            Title = "Тревоги", Body = "Порог\nАвария\nКвитанция", Footer = "СИГНАЛЫ", TitleSize = 26, BodySize = 19,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-row1-note", Kind = "note", X = 1850, Y = 390, W = 1060, H = 120, Accent = "muted",
+            Body = "Заметка без рамки поясняет смысл рядом с карточками. В контейнере — две дочерние карточки: двигайте их вместе с группой или по отдельности.",
+            BodySize = 20,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-chip", Kind = "chip", X = 1850, Y = 535, W = 480, H = 52, Accent = "blue",
+            Title = "Чип · линия связи", TitleSize = 20,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-row1-badge", Kind = "badge", X = 2360, Y = 537, W = 260, H = 48, Accent = "orange",
+            Title = "БЕЙДЖ", TitleSize = 18,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-recipe", Kind = "card", X = 1850, Y = 620, W = 1060, H = 170, Accent = "green",
+            Title = "Карточка · Рецепт партии",
+            Body = "Температура, время выдержки и давление — пример обычной карточки с заголовком, текстом и акцентом.",
+            Footer = "КАРТОЧКА", TitleSize = 30, BodySize = 21,
+        });
+
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-row2-heading", Kind = "heading", X = 90, Y = 860, W = 2820, H = 44, Accent = "blue",
+            Title = "2 · FBD-БЛОКИ И КРУГЛЫЕ ВЫВОДЫ", TitleSize = 28,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-fbd1", Kind = "fbd", X = 150, Y = 990, W = 440, H = 300, Accent = "orange",
+            Title = "ПУСК", TitleSize = 36, FbdLeftPins = 3, FbdRightPins = 1,
+            FbdLeftLabels = "Питание\nДатчик\nКнопка", FbdRightLabels = "Разрешение",
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-fbd2", Kind = "fbd", X = 720, Y = 1010, W = 400, H = 260, Accent = "blue",
+            Title = "НАСОС", TitleSize = 36, FbdLeftPins = 3, FbdRightPins = 2,
+            FbdLeftLabels = "Пуск\nСтоп\nАвто", FbdRightLabels = "Мотор\nПоток",
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-fbd3", Kind = "fbd", X = 1250, Y = 990, W = 420, H = 300, Accent = "green",
+            Title = "КЛАПАН", TitleSize = 36, FbdLeftPins = 3, FbdRightPins = 1,
+            FbdLeftLabels = "Открыть\nЗакрыть\nАвария", FbdRightLabels = "Поток",
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-fbd-info", Kind = "card", X = 1870, Y = 990, W = 1040, H = 300, Accent = "purple",
+            Title = "FBD — настраиваемая имитация",
+            Body = "Название, количество выводов, подписи, ширина и высота настраиваются справа. Кружки — активные порты: клик по одному начинает стрелку, клик по кружку другого FBD её завершает. Логика не исполняется.",
+            Footer = "НЕ ИСПОЛНЯЕМЫЙ ЭЛЕМЕНТ", TitleSize = 34, BodySize = 22,
+        });
+
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-row3-heading", Kind = "heading", X = 90, Y = 1510, W = 2820, H = 44, Accent = "green",
+            Title = "3 · ЧТО МОЖНО СДЕЛАТЬ", TitleSize = 28,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-tip1", Kind = "stage", X = 90, Y = 1600, W = 880, H = 300, Accent = "orange",
+            Title = "Двигайте и меняйте",
+            Body = "Перетащите любую карточку. Стрелки автоматически обходят препятствия по свободным коридорам. Размеры шрифта меняются кнопками − и +.",
+            Footer = "РЕДАКТОР", TitleSize = 34, BodySize = 22,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-tip2", Kind = "stage", X = 1020, Y = 1600, W = 880, H = 300, Accent = "blue",
+            Title = "Настройте FBD",
+            Body = "Выберите FBD: справа задайте название, число выводов слева и справа, их подписи, ширину и высоту. Кружки — активные порты для стрелок.",
+            Footer = "ЭЛЕМЕНТЫ", TitleSize = 34, BodySize = 22,
+        });
+        doc.Nodes.Add(new MapNode
+        {
+            Id = "demo-tip3", Kind = "stage", X = 1950, Y = 1600, W = 960, H = 300, Accent = "green",
+            Title = "Соберите свой холст",
+            Body = "Лишнее удалите. «Очистить холст» уберёт всё, а новый можно начать с шаблона или открыть сохранённую схему.",
+            Footer = "СТАРТ", TitleSize = 34, BodySize = 22,
+        });
+
+        doc.Links.Add(new MapLink { Id = "demo-link-role-stage", From = "demo-role", To = "demo-stage", Color = "orange" });
+        doc.Links.Add(new MapLink { Id = "demo-link-stage-group", From = "demo-stage", To = "demo-container", Color = "blue", Style = "dashed" });
+        doc.Links.Add(new MapLink
+        {
+            Id = "demo-link-fbd1-fbd2", From = "demo-fbd1", To = "demo-fbd2", FromSide = "right", ToSide = "left",
+            FromPin = 0, ToPin = 1, Color = "orange",
+        });
+        doc.Links.Add(new MapLink
+        {
+            Id = "demo-link-fbd2-fbd3", From = "demo-fbd2", To = "demo-fbd3", FromSide = "right", ToSide = "left",
+            FromPin = 0, ToPin = 0, Color = "green",
+        });
+        return doc;
+    }
 }

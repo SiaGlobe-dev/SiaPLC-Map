@@ -253,6 +253,62 @@ public static class SelfTest
             throw new Exception("legacy FBD migration");
         Ok("fbd_configurable_pin_links");
 
+        // В левой палитре ровно восемь обычных блоков и два элемента «Элементы»:
+        // стрелка-указатель и один универсальный FBD. Старых FBD · И/ИЛИ/НЕ в списке нет.
+        if (MapKinds.Blocks.Length != 8 || MapKinds.Elements.Length != 2 || MapKinds.Elements[0] != "arrow" || MapKinds.Elements[1] != "fbd"
+            || MapKinds.Blocks.Any(k => MapKinds.LegacyFbd.Contains(k)) || MapKinds.Elements.Any(k => MapKinds.LegacyFbd.Contains(k)))
+            throw new Exception("palette contains only one universal FBD");
+        Ok("palette_single_fbd_only");
+
+        // Большой стартовый демо-холст: все типы блоков, оба элемента, настраиваемые FBD
+        // и четыре обычные стрелки, две из которых привязаны к круглым выводам.
+        var demoVm = new MapViewModel();
+        demoVm.LoadDemo();
+        var demo = demoVm.Document;
+        if (demoVm.FilePath is not null || demoVm.Dirty || demo.Width != 3000 || demo.Height != 2000)
+            throw new Exception("large editable demo document");
+        if (!MapKinds.Blocks.All(k => demo.Nodes.Any(n => n.Kind == k)) || !MapKinds.Elements.All(k => demo.Nodes.Any(n => n.Kind == k)))
+            throw new Exception("demo shows every block and element kind");
+        if (demo.Nodes.Any(n => MapKinds.LegacyFbd.Contains(n.Kind)) || demo.Nodes.Count < 20 || demo.Links.Count != 4
+            || demo.Nodes.Select(n => n.Id).Distinct().Count() != demo.Nodes.Count)
+            throw new Exception("demo variety and unique ids");
+        if (demo.Nodes.Any(n => n.X < 0 || n.Y < 0 || n.X + n.W > demo.Width || n.Y + n.H > demo.Height))
+            throw new Exception("demo nodes stay on the large sheet");
+        var demoFbds = demo.Nodes.Where(n => n.Kind == "fbd").ToList();
+        if (demoFbds.Count != 3 || demoFbds.Any(n => FbdSettings.LeftPins(n) != 3) || !demoFbds.Any(n => FbdSettings.RightPins(n) == 2)
+            || demoFbds.Any(n => string.IsNullOrWhiteSpace(n.FbdLeftLabels) || string.IsNullOrWhiteSpace(n.FbdRightLabels)))
+            throw new Exception("demo configurable FBD variety");
+        var demoPinLinks = demo.Links.Where(l => l.FromPin is not null || l.ToPin is not null).ToList();
+        if (demoPinLinks.Count != 2 || demoPinLinks.Any(l => l.FromPin is null || l.ToPin is null))
+            throw new Exception("demo pin connections");
+        foreach (var demoLink in demo.Links)
+        {
+            var from = demo.Nodes.FirstOrDefault(n => n.Id == demoLink.From) ?? throw new Exception("demo link source");
+            var to = demo.Nodes.FirstOrDefault(n => n.Id == demoLink.To) ?? throw new Exception("demo link target");
+            var route = DiagramRenderer.Route(demo, demoLink);
+            if (route.Count < 2) throw new Exception("demo link route");
+            if (demoLink.FromPin is int fp && route[0] != DiagramRenderer.PinPort(from, demoLink.FromSide, fp)) throw new Exception("demo source pin route");
+            if (demoLink.ToPin is int tp && route[^1] != DiagramRenderer.PinPort(to, demoLink.ToSide, tp)) throw new Exception("demo target pin route");
+        }
+        foreach (var container in demo.Nodes.Where(n => n.Kind == "container"))
+        {
+            var children = container.Children.Select(id => demo.Nodes.FirstOrDefault(n => n.Id == id)).ToList();
+            if (children.Count == 0 || children.Any(c => c is null || c.X < container.X || c.Y < container.Y || c.X + c.W > container.X + container.W || c.Y + c.H > container.Y + container.H))
+                throw new Exception("demo container children");
+        }
+        string demoPath = Path.Combine(directory, "demo-example.map.json");
+        MapStorage.Save(demo, demoPath);
+        var demoRoundtrip = MapStorage.Load(demoPath);
+        var demoFbdAgain = demoRoundtrip.Nodes.First(n => n.Id == "demo-fbd2");
+        if (demoRoundtrip.Width != 3000 || demoRoundtrip.Height != 2000 || demoFbdAgain.FbdLeftPins != 3 || demoFbdAgain.FbdRightPins != 2
+            || demoFbdAgain.FbdLeftLabels != "Пуск\nСтоп\nАвто" || demoFbdAgain.W != 400 || demoFbdAgain.H != 260
+            || demoRoundtrip.Links.Count(l => l.FromPin is not null) != 2)
+            throw new Exception("demo save/load configurable FBD and pins");
+        // Демо загружается как чистый документ; реальное перемещение блока — изменённый документ.
+        demoVm.BeginGesture(); demoVm.OffsetNode("demo-fbd1", 20, 0); demoVm.EndGesture();
+        if (!demoVm.Dirty) throw new Exception("demo edits mark document dirty");
+        Ok("large_demo_variety_pin_routes_roundtrip");
+
         var doc = SampleMaps.SiaDeskService();
         MapStorage.Save(doc, Path.Combine(directory, "SiaDeskService.map.json"));
         MapStorage.Save(SampleMaps.SiaPlcWeather(), Path.Combine(directory, "WeatherCommand.map.json"));
@@ -280,6 +336,11 @@ public static class SelfTest
         Ok("export_weather_png");
         // Визуальный эталон новых элементов палитры: стрелка-указатель и FBD-имитации.
         ExportService.Export(Path.Combine(directory, "elements-luma-1.png"), "png", elementsVm.Document, luma, luma.DisplayName ?? "LUMA-1");
+        // Визуальный контроль большого стартового демо-холста.
+        string demoPng = Path.Combine(directory, "demo-example-luma-1.png");
+        ExportService.Export(demoPng, "png", demo, luma, luma.DisplayName ?? "LUMA-1");
+        if (new FileInfo(demoPng).Length < 4096) throw new Exception("demo visual export");
+        Ok("export_large_demo_png");
         // Визуальный эталон маршрутизации: пунктирная стрелка server→b3 обходит карточки.
         ExportService.Export(Path.Combine(directory, "arrows-routing-luma-1.png"), "png", routeDoc, luma, luma.DisplayName ?? "LUMA-1");
         var poster = SampleMaps.Blank();

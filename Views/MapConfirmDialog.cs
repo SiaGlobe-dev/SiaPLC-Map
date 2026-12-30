@@ -68,13 +68,13 @@ public sealed class MapConfirmDialog : SiaFrameWindow
         base.OnKeyDown(e);
     }
 
-    /// <summary>Предупреждение перед новым холстом, если текущий изменён и не сохранён.</summary>
-    public static Task<Choice> AskUnsavedAsync(Window owner, SiaUiRuntime runtime, string? documentTitle)
+    /// <summary>Предупреждение перед заменой изменённого холста; detail уточняет действие.</summary>
+    public static Task<Choice> AskUnsavedAsync(Window owner, SiaUiRuntime runtime, string? documentTitle, string? detail = null)
     {
         var s = MapStrings.Instance;
         string name = string.IsNullOrWhiteSpace(documentTitle) ? s.Get("dialog.unsaved.untitled") : documentTitle!;
         var dialog = new MapConfirmDialog(runtime, s.Get("dialog.unsaved.title"), s.Format("dialog.unsaved.message", name),
-            s.Get("dialog.unsaved.detail"), true, s.Get("dialog.unsaved.discard"), "UnsavedChangesDialog");
+            detail ?? s.Get("dialog.unsaved.detail"), true, s.Get("dialog.unsaved.discard"), "UnsavedChangesDialog");
         return dialog.ShowDialog<Choice>(owner);
     }
 

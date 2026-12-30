@@ -44,6 +44,7 @@ public sealed class EditorView : Grid, IDisposable
     private readonly TextBlock _zoomText;
     private readonly Button _undoButton;
     private readonly Button _redoButton;
+    private readonly Button _demoButton;
     private readonly Button _clearButton;
     private readonly TextBlock _canvasSizeText;
     private readonly TextBox _pathBox;
@@ -110,6 +111,15 @@ public sealed class EditorView : Grid, IDisposable
         }
         exportButton.Flyout = exportMenu;
         AddToolSeparator(row1);
+        _demoButton = new Button
+        {
+            Content = S("cmd.demo"), Height = 34, Padding = new Thickness(14, 6), Margin = new Thickness(0, 0, 6, 0),
+            Background = B(_theme.Accent), Foreground = B(_theme.AccentText), BorderBrush = B(_theme.Accent), BorderThickness = new Thickness(1),
+            FontSize = 13, FontWeight = FontWeight.Bold, VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(_demoButton, S("cmd.demo_tip"));
+        _demoButton.Click += async (_, _) => await LoadDemoWithConfirmationAsync();
+        row1.Children.Add(_demoButton);
         _clearButton = new Button
         {
             Content = S("cmd.clear_canvas"), Height = 34, Padding = new Thickness(12, 6), Margin = new Thickness(0, 0, 4, 0),
@@ -261,7 +271,7 @@ public sealed class EditorView : Grid, IDisposable
             AttachPaletteDrag(b, kind);
             panel.Children.Add(b);
         }
-        foreach (string kind in MapKinds.Node.Where(k => !MapKinds.Elements.Contains(k))) AddCard(kind);
+        foreach (string kind in MapKinds.Blocks) AddCard(kind);
         panel.Children.Add(new TextBlock { Text = S("palette.elements_title"), Foreground = B(_theme.Text), FontSize = 17, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 12, 0, 2) });
         panel.Children.Add(new TextBlock { Text = S("palette.elements_hint"), Foreground = B(_theme.Muted), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
         foreach (string kind in MapKinds.Elements) AddCard(kind);
@@ -901,6 +911,7 @@ public sealed class EditorView : Grid, IDisposable
         AddNumberField(panel, "field.height", _vm.Document.Height, v => { _vm.Document.Height = Math.Clamp(v, CanvasFormats.MinHeight, CanvasFormats.MaxSide); _vm.ClampNodesToCanvas(); });
         panel.Children.Add(new TextBlock { Text = S("inspector.examples"), Foreground = B(_theme.Muted), FontSize = 11, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
         var examples = new WrapPanel { Orientation = Orientation.Horizontal };
+        AddInspectorButton(examples, "cmd.demo", () => _ = LoadDemoWithConfirmationAsync());
         AddInspectorButton(examples, "cmd.sample", () => _vm.LoadSampleCommand.Execute(null));
         AddInspectorButton(examples, "cmd.sample_weather", () => _vm.LoadWeatherCommand.Execute(null));
         panel.Children.Add(examples);
@@ -953,17 +964,36 @@ public sealed class EditorView : Grid, IDisposable
     {
         try
         {
-            if (_vm.Dirty)
-            {
-                if (TopLevel.GetTopLevel(this) is not Window owner) return;
-                var choice = await MapConfirmDialog.AskUnsavedAsync(owner, _runtime, _vm.Document.Title);
-                if (choice == MapConfirmDialog.Choice.Cancel) return;
-                if (choice == MapConfirmDialog.Choice.Save && !await SaveInteractiveAsync()) return;
-            }
+            if (!await ConfirmReplaceCurrentAsync()) return;
             _vm.New();
             _canvas.Focus();
             Dispatcher.UIThread.Post(Fit, DispatcherPriority.Background);
             Logging.Write("new canvas");
+        }
+        catch (Exception ex) { Error(ex); }
+    }
+
+    /// <summary>Перед заменой холста предлагает сохранить реальные правки; отмена и отказ пикера остановят действие.</summary>
+    private async Task<bool> ConfirmReplaceCurrentAsync(string? detail = null)
+    {
+        if (!_vm.Dirty) return true;
+        if (TopLevel.GetTopLevel(this) is not Window owner) return false;
+        var choice = await MapConfirmDialog.AskUnsavedAsync(owner, _runtime, _vm.Document.Title, detail);
+        if (choice == MapConfirmDialog.Choice.Cancel) return false;
+        if (choice == MapConfirmDialog.Choice.Save && !await SaveInteractiveAsync()) return false;
+        return true;
+    }
+
+    /// <summary>Кнопка «Демо Пример»: большой редактируемый образец 3000×2000 мм и вписать в окно.</summary>
+    private async Task LoadDemoWithConfirmationAsync()
+    {
+        try
+        {
+            if (!await ConfirmReplaceCurrentAsync(S("dialog.unsaved.demo_detail"))) return;
+            _vm.LoadDemo();
+            _canvas.Focus();
+            Dispatcher.UIThread.Post(Fit, DispatcherPriority.Background);
+            Logging.Write("demo example loaded");
         }
         catch (Exception ex) { Error(ex); }
     }

@@ -67,16 +67,21 @@ public sealed class MainWindow : SiaShellWindow
     {
         try
         {
-            string path = MapStorage.DefaultMapPath;
-            if (!File.Exists(path)) MapStorage.Save(SampleMaps.SiaDeskService(), path);
-            if (!_vm.OpenPath(path)) _vm.LoadDocument(SampleMaps.SiaDeskService(), null);
-            _vm.SetStatusKey("status.ready");
+            // При запуске показываем большой демонстрационный холст; сохранённые файлы не изменяем.
+            _vm.LoadDemo();
+            Logging.Write("startup demo example: " + _vm.Document.Nodes.Count + " blocks, " + _vm.Document.Links.Count + " links");
         }
         catch (Exception ex)
         {
             Logging.Write("start document: " + ex);
-            _vm.LoadDocument(SampleMaps.SiaDeskService(), null);
+            _vm.LoadDocument(MapServicesFallback(), null);
         }
+    }
+
+    private static SiaPLC.Map.Models.MapDocument MapServicesFallback()
+    {
+        try { return SampleMaps.DemoExample(); }
+        catch { return SampleMaps.Blank(); }
     }
 
     private void OnKitChanged()

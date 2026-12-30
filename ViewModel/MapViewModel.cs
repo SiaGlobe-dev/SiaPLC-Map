@@ -220,6 +220,13 @@ public sealed class MapViewModel
         SetStatusKey("status.sample");
     }
 
+    /// <summary>Большой редактируемый демо-холст 3000×2000 мм; не файл пользователя.</summary>
+    public void LoadDemo()
+    {
+        LoadDocument(SampleMaps.DemoExample(), null);
+        SetStatusKey("status.demo_loaded");
+    }
+
     public void LoadDocument(MapDocument doc, string? path)
     {
         Document = doc; _undo.Clear(); _redo.Clear(); _gestureBefore = null; FilePath = path; Dirty = false;

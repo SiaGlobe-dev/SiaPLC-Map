@@ -57,10 +57,13 @@ public sealed class MapLink
 
 public static class MapKinds
 {
+    /// <summary>Восемь обычных блоков, которые показаны в левой палитре.</summary>
+    public static readonly string[] Blocks = { "card", "role", "stage", "container", "heading", "note", "chip", "badge" };
     /// <summary>Готовые графические элементы для схемы: указатель и имитации блоков FBD без исполняемой логики.</summary>
     public static readonly string[] Elements = { "arrow", "fbd" };
-    // Старые fbd-and/fbd-or/fbd-not остаются читаемыми для совместимости, но в палитре только один FBD.
-    public static readonly string[] Node = { "card", "role", "stage", "container", "heading", "note", "chip", "badge", "arrow", "fbd", "fbd-and", "fbd-or", "fbd-not" };
+    /// <summary>Только для чтения старых документов: в палитре этих отдельных типов нет.</summary>
+    public static readonly string[] LegacyFbd = { "fbd-and", "fbd-or", "fbd-not" };
+    public static readonly string[] Node = Blocks.Concat(Elements).Concat(LegacyFbd).ToArray();
     public static readonly string[] Containers = { "container" };
     public static readonly string[] Accents = { "orange", "blue", "green", "red", "purple", "muted" };
     public static readonly string[] LinkColors = { "orange", "blue", "green", "red", "muted" };
