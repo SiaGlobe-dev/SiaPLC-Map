@@ -693,12 +693,13 @@ public static class DiagramRenderer
         {
             // Светлая подложка + цветное свечение вокруг всей трассы: выбранная стрелка
             // читается даже среди нескольких линий того же цвета и при пунктирном стиле.
-            var halo = new Pen(glowBrush, width + 10, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
-            var casing = new Pen(Solid(t.Panel), width + 4, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
+            var halo = new Pen(glowBrush, width + 10, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Flat);
+            var casing = new Pen(Solid(t.Panel), width + 4, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Flat);
             for (int i = 0; i + 1 < pts.Count; i++) ctx.DrawLine(halo, pts[i], pts[i + 1]);
             for (int i = 0; i + 1 < pts.Count; i++) ctx.DrawLine(casing, pts[i], pts[i + 1]);
         }
-        var pen = new Pen(brush, width, dashStyle: dash, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
+        // Плоский торец не выступает за остриё наконечника и сохраняет зазор до кружка FBD.
+        var pen = new Pen(brush, width, dashStyle: dash, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Flat);
         for (int i = 0; i + 1 < pts.Count; i++) ctx.DrawLine(pen, pts[i], pts[i + 1]);
         if (selected)
         {

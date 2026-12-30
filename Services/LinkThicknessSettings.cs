@@ -17,10 +17,10 @@ public static class LinkThicknessSettings
     public const double Default = 2.2;
     public static readonly LinkThicknessOption[] Options =
     {
-        new() { Key = "thin", Width = 1.4 },
+        new() { Key = "thin", Width = 1.2 },
         new() { Key = "normal", Width = 2.2 },
-        new() { Key = "bold", Width = 3.4 },
-        new() { Key = "heavy", Width = 4.8 },
+        new() { Key = "bold", Width = 5.0 },
+        new() { Key = "heavy", Width = 8.0 },
     };
 
     public static readonly string[] Keys = Options.Select(o => o.Key).ToArray();
@@ -29,6 +29,8 @@ public static class LinkThicknessSettings
     public static double Normalize(double value)
     {
         if (!double.IsFinite(value) || value <= 0) return Default;
+        // Значение ранней версии выбора «Толстые 3,4 px» сохраняет смысл после усиления шкалы.
+        if (Math.Abs(value - 3.4) < 0.05) return FromKey("bold");
         return Options.OrderBy(o => Math.Abs(o.Width - value)).First().Width;
     }
 

@@ -263,9 +263,11 @@ public static class SelfTest
         Ok("fbd_configurable_pin_links");
 
         // Толщина — свойство конкретного документа: выбор сохраняется в файле и отменяется отдельно от других схем.
+        double boldWidth = LinkThicknessSettings.FromKey("bold"), heavyWidth = LinkThicknessSettings.FromKey("heavy");
         if (Math.Abs(LinkThicknessSettings.Default - 2.2) > 0.001 || LinkThicknessSettings.Options.Length != 4
-            || LinkThicknessSettings.Normalize(0) != LinkThicknessSettings.Default || LinkThicknessSettings.FromKey("bold") != 3.4
-            || LinkThicknessSettings.KeyFor(4.8) != "heavy" || !(LinkThicknessSettings.ArrowSize(1.4) < LinkThicknessSettings.ArrowSize(4.8)))
+            || LinkThicknessSettings.FromKey("thin") != 1.2 || boldWidth != 5.0 || heavyWidth != 8.0
+            || LinkThicknessSettings.Normalize(0) != LinkThicknessSettings.Default || LinkThicknessSettings.Normalize(3.4) != boldWidth
+            || LinkThicknessSettings.KeyFor(heavyWidth) != "heavy" || !(LinkThicknessSettings.ArrowSize(1.2) < LinkThicknessSettings.ArrowSize(heavyWidth)))
             throw new Exception("link thickness presets");
         foreach (var option in LinkThicknessSettings.Options)
         {
@@ -278,16 +280,16 @@ public static class SelfTest
         }
         var thicknessVm = new MapViewModel();
         thicknessVm.LoadDemo();
-        if (Math.Abs(thicknessVm.Document.LinkThickness - 3.4) > 0.0001) throw new Exception("demo uses selected bold arrows");
+        if (Math.Abs(thicknessVm.Document.LinkThickness - boldWidth) > 0.0001) throw new Exception("demo uses selected bold arrows");
         thicknessVm.BeginGesture(); thicknessVm.Document.LinkThickness = LinkThicknessSettings.FromKey("thin"); thicknessVm.EndGesture();
         if (!thicknessVm.Dirty || !thicknessVm.CanUndo) throw new Exception("link thickness change is undoable");
         thicknessVm.UndoCommand.Execute(null);
-        if (Math.Abs(thicknessVm.Document.LinkThickness - 3.4) > 0.0001) throw new Exception("link thickness undo");
+        if (Math.Abs(thicknessVm.Document.LinkThickness - boldWidth) > 0.0001) throw new Exception("link thickness undo");
         thicknessVm.RedoCommand.Execute(null);
-        if (Math.Abs(thicknessVm.Document.LinkThickness - 1.4) > 0.0001) throw new Exception("link thickness redo");
+        if (Math.Abs(thicknessVm.Document.LinkThickness - 1.2) > 0.0001) throw new Exception("link thickness redo");
         string thinPath = Path.Combine(directory, "demo-thin.map.json");
         MapStorage.Save(thicknessVm.Document, thinPath);
-        if (Math.Abs(MapStorage.Load(thinPath).LinkThickness - 1.4) > 0.0001 || Math.Abs(new MapViewModel().Document.LinkThickness - 2.2) > 0.0001)
+        if (Math.Abs(MapStorage.Load(thinPath).LinkThickness - 1.2) > 0.0001 || Math.Abs(new MapViewModel().Document.LinkThickness - 2.2) > 0.0001)
             throw new Exception("link thickness is document-local and persisted");
         Ok("link_thickness_saved_per_scheme");
 
@@ -404,10 +406,10 @@ public static class SelfTest
         ExportService.Export(demoPng, "png", demoPreview, luma, luma.DisplayName ?? "LUMA-1");
         if (new FileInfo(demoPng).Length < 4096) throw new Exception("demo visual export");
         Ok("export_large_demo_png");
-        foreach (var (key, width) in new[] { ("thin", 1.4), ("heavy", 4.8) })
+        foreach (string key in new[] { "thin", "heavy" })
         {
             var thicknessPreview = MapStorage.Clone(demoPreview);
-            thicknessPreview.LinkThickness = width;
+            thicknessPreview.LinkThickness = LinkThicknessSettings.FromKey(key);
             ExportService.Export(Path.Combine(directory, "thickness-" + key + "-luma-1.png"), "png", thicknessPreview, luma, luma.DisplayName ?? "LUMA-1");
         }
         // Визуальный эталон маршрутизации: пунктирная стрелка server→b3 обходит карточки.
