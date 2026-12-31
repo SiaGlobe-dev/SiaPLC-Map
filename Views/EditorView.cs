@@ -779,6 +779,7 @@ public sealed class EditorView : Grid, IDisposable
         {
             if (timer is not null) { timer.Stop(); timer = null; }
             if (!held) return;
+            if (repeats > 0) Logging.Write("stepper hold " + button.Content + ": stopped after " + (repeats + 1) + " steps");
             held = false;
             EndNumericHold();
         }
@@ -789,7 +790,9 @@ public sealed class EditorView : Grid, IDisposable
             if (pointerGesture) { pointerGesture = false; return; }
             Fire();
         };
-        button.PointerPressed += (_, e) =>
+        // Button сам обрабатывает PointerPressed, поэтому обычная подписка до автоповтора не доходит.
+        // Туннельный обработчик срабатывает раньше кнопки и всегда получает нажатие и отпускание.
+        button.AddHandler(InputElement.PointerPressedEvent, new EventHandler<PointerPressedEventArgs>((_, e) =>
         {
             if (!button.IsEnabled || !e.GetCurrentPoint(button).Properties.IsLeftButtonPressed) return;
             pointerGesture = true;
@@ -802,20 +805,21 @@ public sealed class EditorView : Grid, IDisposable
             {
                 if (!held) { timer?.Stop(); return; }
                 repeats++;
+                if (repeats == 1) Logging.Write("stepper hold " + button.Content + ": auto-repeat started");
                 Fire();
                 if (!button.IsEnabled) { StopHold(); pointerGesture = false; return; }
                 if (timer is not null) timer.Interval = TimeSpan.FromMilliseconds(HoldRepeat.IntervalAfter(repeats));
             };
             timer.Start();
-        };
-        button.PointerReleased += (_, _) =>
+        }), RoutingStrategies.Tunnel, true);
+        button.AddHandler(InputElement.PointerReleasedEvent, new EventHandler<PointerReleasedEventArgs>((_, _) =>
         {
             if (!held) return;
             StopHold();
             // Если Click ещё не пришёл, он увидит pointerGesture=true и будет пропущен.
             // После завершения события снова разрешаем обычный клавиатурный Click.
             Dispatcher.UIThread.Post(() => pointerGesture = false, DispatcherPriority.Background);
-        };
+        }), RoutingStrategies.Tunnel, true);
         button.PointerCaptureLost += (_, _) =>
         {
             if (held) StopHold();
