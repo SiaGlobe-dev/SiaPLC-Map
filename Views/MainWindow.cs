@@ -103,7 +103,10 @@ public sealed class MainWindow : SiaShellWindow
             case "map.save": _vm.SaveCommand.Execute(null); return _vm.Status;
             case "map.open": _vm.OpenCommand.Execute(null); return _vm.Status;
             case "map.export": _vm.ExportCommand.Execute("png"); return _vm.Status;
-            case "updates.check": return OpenSetup();
+            case "updates.check":
+                string message = OpenSetup();
+                _vm.SetStatus(message);
+                return message;
         }
         return null;
     }

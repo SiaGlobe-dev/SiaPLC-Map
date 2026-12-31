@@ -53,6 +53,7 @@ public partial class App : Application
             var main = new MainWindow(runtime);
             desktop.MainWindow = main;
             int shot = Array.IndexOf(argv, "--window-shot");
+            int commandArg = Array.IndexOf(argv, "--window-command");
             if (shot >= 0 && shot + 1 < argv.Length)
             {
                 // Служебная съёмка полного окна самим приложением для витрины.
@@ -66,6 +67,12 @@ public partial class App : Application
                     timer.Stop();
                     try
                     {
+                        if (commandArg >= 0 && commandArg + 1 < argv.Length)
+                        {
+                            string command = argv[commandArg + 1];
+                            string? commandResult = MapProgramHost.CommandHandler?.Invoke(command);
+                            Logging.Write("window command: " + command + " -> " + (commandResult ?? "(no result)"));
+                        }
                         string? shotDir = Path.GetDirectoryName(shotPath);
                         if (!string.IsNullOrEmpty(shotDir)) Directory.CreateDirectory(shotDir);
                         int w = Math.Max(1, (int)Math.Ceiling(main.ClientSize.Width)), h = Math.Max(1, (int)Math.Ceiling(main.ClientSize.Height));

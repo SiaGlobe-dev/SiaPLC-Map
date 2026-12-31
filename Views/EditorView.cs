@@ -117,9 +117,12 @@ public sealed class EditorView : Grid, IDisposable
         _demoButton = new Button
         {
             Content = S("cmd.demo"), Height = 34, Padding = new Thickness(14, 6), Margin = new Thickness(0, 0, 6, 0),
-            Background = B(_theme.Accent), Foreground = B(_theme.AccentText), BorderBrush = B(_theme.Accent), BorderThickness = new Thickness(1),
+            BorderThickness = new Thickness(1),
             FontSize = 13, FontWeight = FontWeight.Bold, VerticalContentAlignment = VerticalAlignment.Center,
         };
+        // Штатная primary-кнопка Kit: в VECTRA-9 тёмная заливка и светлый текст вместо
+        // одинаковых accent/accent_text, из-за которых надпись исчезала.
+        _demoButton.Classes.Add("primary");
         ToolTip.SetTip(_demoButton, S("cmd.demo_tip"));
         _demoButton.Click += async (_, _) => await LoadDemoWithConfirmationAsync();
         row1.Children.Add(_demoButton);

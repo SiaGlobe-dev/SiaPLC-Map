@@ -71,8 +71,10 @@
 
 Исходники: [SiaGlobe-dev/SiaPLC-Map](https://github.com/SiaGlobe-dev/SiaPLC-Map). Контракт выпуска — `build.json`;
 промежуточные файлы уходят в `SiaSync-Build` через `Directory.Build.props`.
-Текущий режим — debug, `create_zip: false`. SiaPublish кладёт debug-сборку в локальный канал Store, но публичного
-release и публичной страницы программы нет: запись реестра `hidden`, `visibility: private`, `downloadable: false`.
+Публичный release (`create_zip: true`): SiaPublish выпускает архив в Sia Store, а проверенный пакет — в GitHub Releases.
+Кнопка обновлений в шапке открывает `SiaSetup-SiaPLC.exe` из родительской папки комплекта; результат виден
+в строке состояния. Если установщика нет или запуск не удался, SiaPLC-Map показывает локализованное сообщение.
+Кнопка «Демо Пример» в VECTRA-9 использует основную палитру Kit, поэтому надпись читается на тёмной заливке.
 Диагностика `SiaPLC-Map.exe --smoke-test <папка>` проверяет модель, обратный JSON, операции редактора и экспорт
 PNG/WebP/SVG/PDF во всех четырёх темах.
 
