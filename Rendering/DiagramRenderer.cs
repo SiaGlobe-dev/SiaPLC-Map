@@ -681,7 +681,14 @@ public static class DiagramRenderer
         {
             double ts = n.TitleSize > 0 ? n.TitleSize : 24;
             var ft = Text(n.Title, Face(t, true), ts, new SolidColorBrush(c));
-            ctx.DrawText(ft, new Point(n.X + (n.W - ft.Width) / 2, FbdSettings.TitleY(n, ft.Height)));
+            double titleY = FbdSettings.TitleY(n, ft.Height);
+            if (n.FbdTitlePlate)
+            {
+                double padX = Math.Max(10, ts * 0.28), padY = Math.Max(4, ts * 0.12);
+                var plate = new RoundedRect(new Rect(n.X + (n.W - ft.Width) / 2 - padX, titleY - padY, ft.Width + padX * 2, ft.Height + padY * 2), 12);
+                ctx.DrawRectangle(Solid(t.Panel), new Pen(Alpha(c, 185), 1.6), plate);
+            }
+            ctx.DrawText(ft, new Point(n.X + (n.W - ft.Width) / 2, titleY));
         }
     }
 

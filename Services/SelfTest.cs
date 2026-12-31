@@ -262,6 +262,9 @@ public static class SelfTest
             || FbdSettings.TitleY(fbdNode, 30) < fbdNode.Y + 8 || FbdSettings.TitleY(fbdNode, 30) + 30 > fbdNode.Y + fbdNode.H - 8 + 0.001
             || FbdSettings.ClampTitleOffset(fbdNode, 9999) != FbdSettings.MaxTitleOffset(fbdNode))
             throw new Exception("FBD title vertical offset and bounds");
+        fbdNode.FbdTitleOffsetY = -FbdSettings.MaxTitleOffset(fbdNode);
+        if (FbdSettings.TitleY(fbdNode, 30) + 30 >= fbdNode.Y || fbdNode.FbdTitlePlate)
+            throw new Exception("FBD title can be placed outside block without a forced plate");
         var rightPin = DiagramRenderer.PinPort(fbdNode, "right", 0);
         var leftPin = DiagramRenderer.PinPort(fbdSecond, "left", 1);
         var leftPinApproach = DiagramRenderer.PinApproach(fbdSecond, "left", 1);
@@ -353,7 +356,8 @@ public static class SelfTest
             || demoFbds.Select(n => n.Title).OrderBy(t => t).SequenceEqual(new[] { "ЖАРА", "ПОЛИВ", "СУХО" }.OrderBy(t => t)) == false
             || !demoFbds.Select(n => FbdSettings.PinRadius(n)).SequenceEqual(new[] { 10.0, 16.0, 14.0 })
             || !demoFbds.Select(n => FbdSettings.PinSpacing(n)).SequenceEqual(new[] { 96.0, 64.0, 104.0 })
-            || !demoFbds.Select(n => FbdSettings.TitleOffsetY(n)).SequenceEqual(new[] { 0.0, 50.0, 0.0 })
+            || !demoFbds.Select(n => FbdSettings.TitleOffsetY(n)).SequenceEqual(new[] { 0.0, -120.0, 0.0 })
+            || !demoFbds.Select(n => n.FbdTitlePlate).SequenceEqual(new[] { false, true, false })
             || demoFbds.Any(n => string.IsNullOrWhiteSpace(n.FbdLeftLabels) || string.IsNullOrWhiteSpace(n.FbdRightLabels)))
             throw new Exception("demo configurable FBD variety");
         foreach (var fb in demoFbds)
@@ -411,7 +415,7 @@ public static class SelfTest
         var demoFbdAgain = demoRoundtrip.Nodes.First(n => n.Id == "demo-fbd2");
         if (demoRoundtrip.Width != 3000 || demoRoundtrip.Height != 2000 || demoFbdAgain.FbdLeftPins != 3 || demoFbdAgain.FbdRightPins != 1 || demoFbdAgain.FbdPinRadius != 16 || FbdSettings.PinRadius(demoFbdAgain) != 16
             || demoFbdAgain.FbdPinSpacing != 64 || FbdSettings.PinSpacing(demoFbdAgain) != 64 || demoFbdAgain.LabelSize != 15
-            || demoFbdAgain.FbdTitleOffsetY != 50 || FbdSettings.TitleOffsetY(demoFbdAgain) != 50
+            || demoFbdAgain.FbdTitleOffsetY != -120 || FbdSettings.TitleOffsetY(demoFbdAgain) != -120 || !demoFbdAgain.FbdTitlePlate
             || demoRoundtrip.Links.First(l => l.Id == "demo-link-pump").LabelSize != 16
             || demoFbdAgain.FbdLeftLabels != "Влажность\nПорог 40%\nПочва" || demoFbdAgain.Title != "СУХО" || demoFbdAgain.W != 440 || demoFbdAgain.H != 260
             || demoRoundtrip.Links.Count(l => l.FromPin is not null) != 3 || demoRoundtrip.Links.Count(l => l.ToPin is not null) != 5

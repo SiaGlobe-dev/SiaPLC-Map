@@ -43,6 +43,8 @@ public sealed class MapNode
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? FbdPinSpacing { get; set; }
     /// <summary>Вертикальный сдвиг названия FBD относительно середины карточки, мм: минус вверх, плюс вниз.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? FbdTitleOffsetY { get; set; }
+    /// <summary>Рисовать ли плашку под названием FBD, чтобы оно читалось поверх границы или снаружи блока.</summary>
+    public bool FbdTitlePlate { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FbdLeftLabels { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FbdRightLabels { get; set; }
     public List<string> Children { get; set; } = new();

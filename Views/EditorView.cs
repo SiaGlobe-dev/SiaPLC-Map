@@ -938,6 +938,17 @@ public sealed class EditorView : Grid, IDisposable
         AddNumberStepper(panel, "field.fbd_title_offset_y", FbdSettings.TitleOffsetY(n), -titleLimit, titleLimit, 1, " мм",
             v => n.FbdTitleOffsetY = Math.Round(v));
         panel.Children.Add(Hint(S("field.fbd_title_offset_hint")));
+        var titlePlate = new CheckBox { Content = S("field.fbd_title_plate"), IsChecked = n.FbdTitlePlate, Foreground = B(_theme.Text), Margin = new Thickness(0, 2, 0, 2) };
+        int plateGeneration = _inspectorGeneration;
+        bool plateArmed = false;
+        titlePlate.GotFocus += (_, _) => plateArmed = true;
+        titlePlate.PointerPressed += (_, _) => plateArmed = true;
+        titlePlate.IsCheckedChanged += (_, _) =>
+        {
+            if (_suppress || !plateArmed || plateGeneration != _inspectorGeneration) return;
+            _vm.BeginGesture(); n.FbdTitlePlate = titlePlate.IsChecked == true; _vm.EndGesture(); _vm.Touch();
+        };
+        panel.Children.Add(titlePlate);
         AddStringField(panel, "field.fbd_left_labels", n.FbdLeftLabels ?? "", v => n.FbdLeftLabels = v, true);
         AddStringField(panel, "field.fbd_right_labels", n.FbdRightLabels ?? "", v => n.FbdRightLabels = v, true);
         AddNumberStepper(panel, "field.block_width", n.W, FbdSettings.MinWidth, FbdSettings.MaxWidth, 10, " мм", v => _vm.ResizeNode(n, n.X, n.Y, v, n.H));
