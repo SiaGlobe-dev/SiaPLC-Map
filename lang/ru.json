@@ -1,6 +1,9 @@
 {
   "strings": {
     "app.mark": "SiaPLC-Map",
+    "status.update_started": "Открыт SiaSetup. Отметьте нужные обновления в его окне.",
+    "status.update_missing": "В папке комплекта SiaPLC нет SiaSetup-SiaPLC.exe — обновление недоступно.",
+    "status.update_failed": "Не удалось открыть SiaSetup: {0}",
     "toolbar.title": "Инструменты",
     "cmd.new": "Новая",
     "cmd.new_tip": "Пустой холст для новой схемы",

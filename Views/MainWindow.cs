@@ -1,4 +1,5 @@
 /* MIT License · Copyright (c) 2026 Elena Me · SiaPLC-Map (SiaGlobe, SiaPLC) · Source: https://siaplc.ru · MANIFEST-CODE-MIT */
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -102,8 +103,29 @@ public sealed class MainWindow : SiaShellWindow
             case "map.save": _vm.SaveCommand.Execute(null); return _vm.Status;
             case "map.open": _vm.OpenCommand.Execute(null); return _vm.Status;
             case "map.export": _vm.ExportCommand.Execute("png"); return _vm.Status;
-            case "updates.check": return KitStrings.Instance.Get("status.update_local_only");
+            case "updates.check": return OpenSetup();
         }
         return null;
+    }
+
+    private static string OpenSetup()
+    {
+        try
+        {
+            string appDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+            string installDir = Directory.GetParent(appDir)?.FullName ?? appDir;
+            string setup = Path.Combine(installDir, "SiaSetup-SiaPLC.exe");
+            if (!File.Exists(setup)) return MapStrings.Instance.Get("status.update_missing");
+            Process.Start(new ProcessStartInfo(setup)
+            {
+                WorkingDirectory = installDir,
+                UseShellExecute = true
+            });
+            return MapStrings.Instance.Get("status.update_started");
+        }
+        catch (Exception ex)
+        {
+            return MapStrings.Instance.Format("status.update_failed", ex.Message);
+        }
     }
 }

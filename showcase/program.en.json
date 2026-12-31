@@ -65,5 +65,7 @@
       "preview": "preview-qubit-11.webp",
       "screen": "screen-qubit-11.png"
     }
-  ]
+  ],
+  "repo": "https://github.com/SiaGlobe-dev/SiaPLC-Map",
+  "releases_url": "https://github.com/SiaGlobe-dev/SiaPLC-Map/releases"
 }
