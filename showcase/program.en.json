@@ -3,19 +3,19 @@
   "id": "SiaPLC-Map",
   "lang": "en",
   "title": "SiaPLC-Map — thematic diagram editor",
-  "summary": "A local editor for polished thematic diagrams without compilation or flashing: cards, containers, roles, stages and arrows. Four themes, three languages, saving and PNG/WebP/SVG/PDF export.",
+  "summary": "A local editor for clear thematic diagrams about products, projects and teams: who is responsible for what, which stages make up the work and how data flows. Cards, containers, roles, stages, arrows and labels; four themes, three languages, saving and PNG/WebP/SVG/PDF export.",
   "description": [
     {
-      "title": "FBD without electricity",
-      "text": "A canvas for architecture and roles, data flows and product boundaries. Blocks have no GPIO ports or logic and generate no code."
+      "title": "One diagram — a clear picture",
+      "text": "Bring a product, project or team together in a clear diagram on a large canvas: purpose, participants, stages, relationships and data flows are visible at a glance. Without programming, compilation or flashing."
     },
     {
-      "title": "Thematic typography",
-      "text": "Card, role, stage, container, chip, badge, heading and note. Accent, title, text, footer and font sizes are editable; text fits each card in every theme."
+      "title": "Flexible cards and pins",
+      "text": "Every block has its own name, styling, labels and left/right pins that can be enabled, labelled, sized and spaced. Round pins act as precise arrow ports; the title can move up or down, outside the block and onto an optional plate."
     },
     {
-      "title": "Themes and export",
-      "text": "LUMA-1, VECTRA-9, KIBER-7 and QUBIT-11 restyle the whole canvas. Export the entire diagram without grid or selection to PNG, WebP, SVG and PDF."
+      "title": "Themes, arrows and export",
+      "text": "LUMA-1, VECTRA-9, KIBER-7 and QUBIT-11 restyle the whole canvas. All arrow shafts in a particular document can be thin, standard, bold or extra bold: 1.2 / 2.2 / 5 / 8 px. Export to PNG, WebP, SVG and PDF without grid or selection."
     }
   ],
   "features": [
@@ -24,20 +24,20 @@
       "text": "Drag, resize, nested blocks, groups, alignment and layer order."
     },
     {
-      "title": "Living arrows",
-      "text": "Automatic or manual side binding, orthogonal routing, labels, solid/dashed/dotted lines."
+      "title": "Precise arrows",
+      "text": "An arrow binds to a card side or round pin, routes around obstacles and stops with a gap; its label, colour, style, route and thickness are adjustable."
     },
     {
       "title": "Properties without code",
-      "text": "The inspector edits titles, texts, footers, badges, colours, sides and document settings."
+      "text": "Title, body, footer, badge, pin labels and arrow caption have their own font sizes. Numeric fields use −/+ buttons with press-and-hold auto-repeat."
     },
     {
       "title": "Dependable editing",
       "text": "Snapshot undo/redo, grid snap, .map.json save/open, three languages and a privacy eye."
     },
     {
-      "title": "Two examples",
-      "text": "The SiaDeskService thematic diagram and the Weather by command learning flow are ready to edit."
+      "title": "Ready-made samples",
+      "text": "The large starting canvas, the SiaDeskService thematic diagram and a learning flow are ready to edit and use as a foundation."
     }
   ],
   "themes": [

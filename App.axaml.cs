@@ -4,6 +4,7 @@ using System.Text;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using SiaGlobe.UI.Kit;
 using SiaGlobe.UI.Kit.Composition;
@@ -51,6 +52,34 @@ public partial class App : Application
             }
             var main = new MainWindow(runtime);
             desktop.MainWindow = main;
+            int shot = Array.IndexOf(argv, "--window-shot");
+            if (shot >= 0 && shot + 1 < argv.Length)
+            {
+                // Служебная съёмка полного окна самим приложением для витрины.
+                string shotPath = argv[shot + 1];
+                int themeArg = Array.IndexOf(argv, "--window-theme");
+                if (themeArg >= 0 && themeArg + 1 < argv.Length) runtime.SetTheme(argv[themeArg + 1]);
+                bool shotFailed = false;
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    try
+                    {
+                        string? shotDir = Path.GetDirectoryName(shotPath);
+                        if (!string.IsNullOrEmpty(shotDir)) Directory.CreateDirectory(shotDir);
+                        int w = Math.Max(1, (int)Math.Ceiling(main.ClientSize.Width)), h = Math.Max(1, (int)Math.Ceiling(main.ClientSize.Height));
+                        using var bitmap = new RenderTargetBitmap(new PixelSize(w, h), new Vector(96, 96));
+                        bitmap.Render(main);
+                        bitmap.Save(shotPath, new PngBitmapEncoderOptions());
+                        Logging.Write("window shot: " + shotPath + " " + w + "x" + h + " theme=" + runtime.State.ThemeId);
+                    }
+                    catch (Exception ex) { shotFailed = true; Logging.Write("window shot error: " + ex); }
+                    desktop.Shutdown(shotFailed ? 1 : 0);
+                };
+                main.Opened += (_, _) => timer.Start();
+                desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
+            }
             desktop.Exit += (_, _) => MapProgramHost.CommandHandler = null;
         }
         base.OnFrameworkInitializationCompleted();

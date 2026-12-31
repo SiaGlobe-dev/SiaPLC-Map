@@ -453,11 +453,16 @@ public static class SelfTest
         Ok("export_weather_png");
         // Визуальный эталон новых элементов палитры: стрелка-указатель и FBD-имитации.
         ExportService.Export(Path.Combine(directory, "elements-luma-1.png"), "png", elementsVm.Document, luma, luma.DisplayName ?? "LUMA-1");
-        // Визуальный контроль большого стартового демо-холста и трёх вариантов толщины стрелок.
-        string demoPng = Path.Combine(directory, "demo-example-luma-1.png");
+        // Визуальный контроль стартового демо-холста во всех четырёх темах витрины
+        // и трёх вариантов толщины стрелок.
         var demoPreview = SampleMaps.DemoExample();
-        ExportService.Export(demoPng, "png", demoPreview, luma, luma.DisplayName ?? "LUMA-1");
-        if (new FileInfo(demoPng).Length < 4096) throw new Exception("demo visual export");
+        foreach (string demoThemeId in new[] { "luma-1", "vectra-9", "kiber-7", "qubit-11" })
+        {
+            var demoTheme = SiaThemeRuntime.Resolve(demoThemeId);
+            string demoPng = Path.Combine(directory, "demo-example-" + demoThemeId + ".png");
+            ExportService.Export(demoPng, "png", demoPreview, demoTheme, demoTheme.DisplayName ?? demoThemeId);
+            if (new FileInfo(demoPng).Length < 4096) throw new Exception("demo visual export " + demoThemeId);
+        }
         Ok("export_large_demo_png");
         foreach (string key in new[] { "thin", "heavy" })
         {
