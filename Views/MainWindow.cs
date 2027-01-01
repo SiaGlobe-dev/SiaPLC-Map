@@ -7,6 +7,7 @@ using Avalonia.Media;
 using SiaGlobe.UI.Kit;
 using SiaGlobe.UI.Kit.Controls;
 using SiaGlobe.UI.Kit.Theming;
+using SiaGlobe.UI.Kit.Updates;
 using SiaGlobe.UI.Kit.Windows;
 using SiaPLC.Map.Services;
 using SiaPLC.Map.ViewModels;
@@ -111,24 +112,12 @@ public sealed class MainWindow : SiaShellWindow
         return null;
     }
 
-    private static string OpenSetup()
+    private string OpenSetup()
     {
-        try
-        {
-            string appDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-            string installDir = Directory.GetParent(appDir)?.FullName ?? appDir;
-            string setup = Path.Combine(installDir, "SiaSetup-SiaPLC.exe");
-            if (!File.Exists(setup)) return MapStrings.Instance.Get("status.update_missing");
-            Process.Start(new ProcessStartInfo(setup)
-            {
-                WorkingDirectory = installDir,
-                UseShellExecute = true
-            });
-            return MapStrings.Instance.Get("status.update_started");
-        }
-        catch (Exception ex)
-        {
-            return MapStrings.Instance.Format("status.update_failed", ex.Message);
-        }
+        SiaSetupLaunchResult launch = SiaSetupLauncher.TryLaunch(
+            AppContext.BaseDirectory, "SiaSetup-Core-SiaPLC-Applications.exe", message => Logging.Write("SiaSetup: " + message));
+        if (launch.Started) return MapStrings.Instance.Get("status.update_started");
+        _ = SiaUpdateNoticeWindow.ShowAsync(this, _runtime, launch);
+        return SiaUpdateNoticeWindow.Message(_runtime, launch);
     }
 }
