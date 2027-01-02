@@ -115,7 +115,7 @@ public sealed class MainWindow : SiaShellWindow
     private string OpenSetup()
     {
         SiaSetupLaunchResult launch = SiaSetupLauncher.TryLaunch(
-            AppContext.BaseDirectory, "SiaSetup-Core-SiaPLC-Applications.exe", message => Logging.Write("SiaSetup: " + message));
+            AppContext.BaseDirectory, "SiaSetup.exe", message => Logging.Write("SiaSetup: " + message));
         if (launch.Started) return MapStrings.Instance.Get("status.update_started");
         _ = SiaUpdateNoticeWindow.ShowAsync(this, _runtime, launch);
         return SiaUpdateNoticeWindow.Message(_runtime, launch);

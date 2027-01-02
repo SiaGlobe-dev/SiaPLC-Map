@@ -2,7 +2,7 @@
   "strings": {
     "app.mark": "SiaPLC-Map",
     "status.update_started": "已打开 SiaSetup。请在它的窗口中选择要更新的项目。",
-    "status.update_missing": "SiaPLC 套件文件夹中缺少 SiaSetup-SiaPLC.exe — 无法更新。",
+    "status.update_missing": "SiaPLC 套件文件夹中缺少 SiaSetup.exe — 无法更新。",
     "status.update_failed": "无法打开 SiaSetup：{0}",
     "toolbar.title": "工具",
     "cmd.new": "新建",

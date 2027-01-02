@@ -2,7 +2,7 @@
   "strings": {
     "app.mark": "SiaPLC-Map",
     "status.update_started": "SiaSetup is open. Select the updates you need in its window.",
-    "status.update_missing": "SiaSetup-SiaPLC.exe is missing from the SiaPLC bundle folder — updates are unavailable.",
+    "status.update_missing": "SiaSetup.exe is missing from the SiaPLC bundle folder — updates are unavailable.",
     "status.update_failed": "Could not open SiaSetup: {0}",
     "toolbar.title": "Tools",
     "cmd.new": "New",
